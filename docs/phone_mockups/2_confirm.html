@@ -1,0 +1,66 @@
+<!doctype html><meta charset="utf-8"><style>
+:root{--page:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink-2:#52514e;--muted:#898781;--grid:#e1e0d9;--border:rgba(11,11,11,.10);
+--band:rgba(11,11,11,.12);--accent:#2a78d6;--good:#0ca30c;--warning:#fab219;--critical:#d03b3b;
+--tA:#2a78d6;--tB:#eb6834;--tC:#1baf7a;--tD:#eda100;--tE:#e87ba4;--rail:#1b2a3a;font-family:Roboto,system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#e8e7e2;font-size:14px;color:var(--ink)}
+.phone{width:412px;height:892px;background:var(--page);position:relative;overflow:hidden;display:flex;flex-direction:column}
+.status{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--border)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;border:1px solid var(--border);font-weight:600;font-size:13px}
+.pill:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.pill-idle:before{background:var(--good)}.pill-measuring:before{background:var(--accent)}.pill-disconnected:before{background:var(--muted)}
+.smsg{color:var(--ink-2);font-size:13px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sdev{color:var(--muted);font-size:12px}
+.scroll{flex:1;overflow:hidden;padding:12px 12px 16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px}
+h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);margin:0 0 8px}
+.settitle{display:flex;align-items:baseline;gap:8px;margin-bottom:4px}.settitle b{font-size:16px}.sub{color:var(--muted);font-size:12px}
+.params{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+.params label{display:flex;flex-direction:column;font-size:12px;color:var(--ink-2);gap:3px}
+.params .full{grid-column:1/-1}
+.in{border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:#fff;font-size:15px;color:var(--ink);display:flex;justify-content:space-between}
+.est{font-size:13px;color:var(--ink-2);margin:10px 0 0}.est b{color:var(--ink)}
+.btn{border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:8px 12px;font-size:14px;color:var(--ink);font-weight:500}
+.btn.primary{background:var(--accent);color:#fff;border:none;font-weight:600}.btn.wide{width:100%;padding:14px;font-size:16px;margin-top:10px}
+.btn.small{padding:6px 10px;font-size:13px}.btn.ghost{color:var(--critical)}
+.targets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
+.target{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+.tname{font-size:10.5px;color:var(--ink-2);line-height:1.15;min-height:26px;overflow-wrap:anywhere;max-width:100%}
+.call{font-size:11px;font-weight:600}.call.pos{color:var(--critical)}.call.trace{color:#b07800}.call.neg{color:var(--ink-2);font-weight:500}.call.none{color:var(--muted)}
+.note{font-size:11px;color:var(--muted);margin:8px 0 0}
+table.peaks{width:100%;border-collapse:collapse;font-size:12.5px}table.peaks th{color:var(--muted);font-weight:500;text-align:right;padding:4px}
+table.peaks td{text-align:right;padding:5px 4px;border-top:1px solid var(--border)}table.peaks td:first-child,table.peaks th:first-child{text-align:left}
+.tabbar{display:flex;background:var(--surface);border-top:1px solid var(--border);padding:6px 0 10px}
+.tab{flex:1;border:none;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--muted);position:relative}
+.tab svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tab.active{color:var(--accent);font-weight:600}.tab.active svg{background:rgba(42,120,214,.12);border-radius:12px;padding:2px 14px;width:56px;box-sizing:border-box}
+.tdot{position:absolute;top:0;left:56%;width:8px;height:8px;border-radius:50%}.tdot.ok{background:var(--good)}.tdot.off{background:var(--muted)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.check{display:flex;align-items:center;gap:8px;font-size:13px}.box{width:18px;height:18px;border-radius:4px;border:1.5px solid var(--ink-2);display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.box.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.lib{list-style:none;padding:0;margin:0}.lib li{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--border);font-size:14px}
+.tag{width:20px;height:20px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.preset{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--border)}.preset.sel{font-weight:600}
+.hist{list-style:none;margin:0;padding:0}.hist li{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.hist .t{display:flex;justify-content:space-between;align-items:baseline}.hist b{font-size:15px}.chips{display:flex;gap:4px;margin-top:6px;align-items:center;font-size:12px;color:var(--ink-2)}
+.chip{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;color:#fff}
+.topbar{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--border)}
+.topbar b{font-size:16px;flex:1}.icon{font-size:20px;color:var(--ink-2)}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+.dialog{background:var(--surface);border-radius:20px;padding:22px;width:340px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.dialog h3{margin:0 0 10px;font-size:20px;display:flex;gap:8px;align-items:center}.dialog p{color:var(--ink-2);margin:6px 0;line-height:1.4}
+.dialog .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.warn{color:#fff;background:var(--critical);border-radius:6px;padding:0 6px;font-size:13px}
+.bar{height:6px;background:var(--grid);border-radius:3px;margin:8px 0}.bar i{display:block;height:100%;width:45%;background:var(--accent);border-radius:3px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;margin:0}.kv dt{color:var(--ink-2)}.kv dd{margin:0}
+ol.steps{margin:6px 0 0;padding-left:20px;color:var(--ink-2);font-size:13px;line-height:1.5}
+.legend{font-size:11px;color:var(--ink-2);display:flex;gap:10px;margin:2px 0 0 4px}
+.seg{display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;font-size:12px}.seg span{padding:5px 10px}.seg .on{background:rgba(42,120,214,.12);color:var(--accent);font-weight:600}
+</style><div class="phone"><header class="status"><span class="pill pill-idle">idle</span><span class="smsg">Connected</span><span class="sdev">MIRA DS …2531</span></header><div class="scroll"><div class="card"><div class="params">
+<label>Laser power<span class="in">3 <span>▾</span></span></label><label>Integration time (s)<span class="in">1</span></label>
+<label>Averages<span class="in">1</span></label><label>Raster<span class="in">On <span>▾</span></span></label>
+<label>Peak preset<span class="in">4-MBA <span>▾</span></span></label><label>Sample name<span class="in">chip3_spot1</span></label></div>
+<p class="est">Screening: <b>A B C D E</b> · Duration for 3 scans: <b>48 s</b></p><button class="btn primary wide">Start measurement</button></div></div>
+<div class="dim"><div class="dialog"><h3><span class="warn">⚠</span> Start measurement?</h3>
+<p><b>The laser will fire 3 times</b> (Class 3B), about 48 s in total, at the same spot.</p>
+<p>Laser power 3 · 1 s · 1 average · raster on<br>Sample: <b>chip3_spot1</b></p>
+<p style="font-size:13px">Keep the probe on the sample and do not look into the beam.</p>
+<div class="acts"><button class="btn">Cancel</button><button class="btn primary">Fire laser</button></div></div></div><nav class="tabbar"><button class="tab active"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M10 9l5 3-5 3z"/></svg>Measure</button><button class="tab"><svg viewBox="0 0 24 24"><path d="M3 20h18"/><path d="M5 16l4-7 3 4 3-8 4 11"/></svg>Analysis</button><button class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>History</button><button class="tab"><span class="tdot ok"></span><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/><circle cx="12" cy="16" r="1.5"/><path d="M9 7h6"/></svg>Device</button></nav></div>

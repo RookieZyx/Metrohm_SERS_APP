@@ -5,18 +5,18 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
-import android.graphics.Color
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
+import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
@@ -25,7 +25,7 @@ import kotlin.system.exitProcess
 
 /**
  * The SERS page (`web/`, packaged as assets) in a WebView, talking to the Python core
- * through [SersBridge]. Debug builds have a ⚙ button to switch simulate mode.
+ * through [SersBridge]. Debug builds can switch simulate mode (Device tab).
  *
  * Closing the app (back) shuts the core down and closes the Bluetooth link, after asking
  * if a set is running. The screen stays on while the MIRA is connected.
@@ -33,6 +33,7 @@ import kotlin.system.exitProcess
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
+    private lateinit var root: FrameLayout
     private lateinit var bridge: SersBridge
     private val stateListener: (String) -> Unit = { state -> runOnUiThread { keepScreenOn(state) } }
 
@@ -62,7 +63,7 @@ class MainActivity : Activity() {
         bridge = SersBridge(web, this)
         web.addJavascriptInterface(bridge, "SersBridge")
 
-        val root = FrameLayout(this)
+        root = FrameLayout(this)
         // Android 15+ draws edge-to-edge: keep the page clear of the status and navigation bars.
         root.setOnApplyWindowInsetsListener { v, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
@@ -70,11 +71,8 @@ class MainActivity : Activity() {
             WindowInsets.CONSUMED
         }
         root.addView(web)
-        if (BuildConfig.DEBUG) root.addView(debugButton(), FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.START,
-        ))
         setContentView(root)
+        paintBars()
 
         SersRuntime.onDeviceState = stateListener
         keepScreenOn(SersRuntime.deviceState)
@@ -84,6 +82,28 @@ class MainActivity : Activity() {
             ) { onBack() }
         }
         web.loadUrl(PAGE_URL)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        paintBars() // light/dark switched while the app is open (uiMode is in configChanges)
+    }
+
+    /** Behind the status / navigation bars: the page's background colour (styles.css --page). */
+    private fun paintBars() {
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
+        root.setBackgroundColor(if (night) 0xFF0D0D0D.toInt() else 0xFFF9F9F7.toInt())
+        // Dark bar icons on the light page, light icons on the dark page.
+        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.setSystemBarsAppearance(if (night) 0 else light, light)
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (night) 0 else
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
     }
 
     @Deprecated("Android < 13 only; newer versions use the OnBackInvokedCallback")
@@ -112,8 +132,15 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    /** Back = close the app; ask first while a set is running. */
+    /** Back: the page first (dialog, set screen, other tab → Measure); otherwise close the app. */
     private fun onBack() {
+        web.evaluateJavascript("(window.__sersBack ? window.__sersBack() : false)") { handled ->
+            if (handled != "true") closeApp()
+        }
+    }
+
+    /** Close the app; ask first while a set is running. */
+    private fun closeApp() {
         if (SersRuntime.deviceState != "measuring") { finish(); return }
         AlertDialog.Builder(this)
             .setTitle("Measurement running")
@@ -157,14 +184,8 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ debug menu
 
-    private fun debugButton() = Button(this).apply {
-        text = "⚙"
-        alpha = 0.6f
-        setBackgroundColor(Color.TRANSPARENT)
-        setOnClickListener { showDebugMenu() }
-    }
-
-    private fun showDebugMenu() {
+    /** Debug builds only (button on the Device tab): switch simulate mode. */
+    fun showDebugMenu() {
         val on = SersRuntime.simulate
         AlertDialog.Builder(this)
             .setTitle("Debug")

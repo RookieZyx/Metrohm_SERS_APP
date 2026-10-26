@@ -1,0 +1,152 @@
+/* SERS App - Android phone layout (milestone 4). Active only with body.android (set by
+   phone.js inside the app); the PC page is unchanged. Mock-ups: docs/phone_mockups/. */
+
+body:not(.android) .android-only { display: none !important; }
+#confirm-start[hidden] { display: none; }
+
+/* ----------------------------------------------------------------- frame */
+body.android { --top-h: 46px; --tab-h: 62px; padding: var(--top-h) 0 var(--tab-h); height: auto; font-size: 15px;
+  overflow-x: hidden; }
+.android .plot { max-width: 100%; overflow: hidden; }
+.android .app { display: flex; flex-direction: column; height: auto; }
+.android .rail, .android .phone-status, .android .phone-only, .android #viewer-badge,
+.android #top-phone-url, .android #phone-url, .android .plot-tools, .android #view-params,
+.android .module[data-panel=measure] > h2, .android .module[data-panel=analysis] > h2 { display: none !important; }
+.android .panel { border: 0; background: none; padding: 12px 12px 0; overflow: visible; }
+.android .main { height: auto; }
+.android .content { padding: 0 12px 12px; gap: 12px; overflow: visible; }
+.android .card { border-radius: 14px; padding: 12px; }
+.android .module { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+.android .module h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin: 0 0 10px; }
+.android h3 { margin: 16px 0 6px; }
+
+/* status line (top) and tab bar (bottom) */
+.android .top { position: fixed; top: 0; left: 0; right: 0; z-index: 20; height: var(--top-h);
+  padding: 0 12px; gap: 8px; flex-wrap: nowrap; }
+.android #status-msg { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.android .top-right { margin-left: 0; white-space: nowrap; }
+.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: var(--tab-h); display: flex;
+  background: var(--surface); border-top: 1px solid var(--border); padding: 6px 0 4px; }
+.tab { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  border: 0; background: none; color: var(--ink-2); font-size: 12px; padding: 0; }
+.tab svg { width: 56px; height: 28px; padding: 2px 16px; border-radius: 14px; fill: none; stroke: currentColor;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tab.active { color: var(--accent); font-weight: 600; }
+.tab.active svg { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.tab-dot { position: absolute; top: 0; left: calc(50% + 10px); width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.tab-dot.ok { background: var(--good); }
+.tab-dot.busy { background: var(--warning); }
+.tab-dot.err { background: var(--critical); }
+.tab-dot.work { background: var(--accent); }
+.android .toast { bottom: calc(var(--tab-h) + 12px); }
+
+/* ----------------------------------------------------------------- what each tab shows */
+.android .module[hidden] { display: none !important; }
+/* Measure: parameters + Start, then the current set (spectrum, rings, peaks) */
+.android[data-tab=measure].no-set .content { display: none; }
+/* Analysis: the viewed set's spectrum first, then the tools; no rings / peaks table */
+.android[data-tab=analysis] .main { order: -1; padding-top: 12px; }
+.android[data-tab=analysis].no-set .main { padding-top: 0; }
+.android[data-tab=analysis] #results-card { display: none; }
+.android:not([data-tab=analysis]) #an-tools { display: none; }
+.android[data-tab=analysis].no-set .content { display: none; }
+/* History: the list, or one set (header with back / rename) */
+.android[data-tab=history]:not(.set-open) .content,
+.android[data-tab=device] .content { display: none; }
+.android.set-open .panel, .android.set-open .result-head { display: none; }
+.android:not(.set-open) #set-head, .android:not(.set-open) #set-sub { display: none; }
+.android #rename-form { display: none !important; }
+.android.set-open.renaming #rename-form { display: flex !important; }
+
+/* ----------------------------------------------------------------- Measure */
+.android #params-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+.android #params-form label { flex-direction: column; align-items: stretch; gap: 3px; margin: 0;
+  font-size: 12px; color: var(--ink-2); white-space: normal; }
+.android .module form select, .android .module form input[type=number], .android .module form input[type=text],
+.android .module .switch { width: 100%; }
+.android input[type=number], .android input[type=text], .android select {
+  font-size: 16px; padding: 9px 10px; border-radius: 8px; background: var(--surface); color: var(--ink); }
+.android .switch { min-height: 40px; font-size: 15px; color: var(--ink); }
+.android .switch input { width: 20px; height: 20px; }
+.android .screen-line { font-size: 13px; margin: 10px 0 0; }
+.android .estimate { margin: 4px 0 4px; font-size: 13px; }
+.android .btn { border-radius: 10px; }
+.android .btn-wide { padding: 14px; font-size: 16px; margin-top: 8px; }
+.android .btn-small { padding: 7px 12px; font-size: 13px; }
+.android.params-folded #params-form, .android.params-folded .screen-line,
+.android.params-folded .estimate, .android.params-folded #form-error { display: none; }
+.android:not(.params-folded) #p-summary { display: none; }
+.p-summary { display: flex; width: 100%; align-items: center; gap: 8px; text-align: left; border: 1px solid var(--border);
+  background: var(--page); color: var(--ink); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.p-summary .edit { margin-left: auto; color: var(--accent); font-size: 16px; }
+.android:not([data-state=measuring]) .progress { display: none; }
+.android .progress { margin-top: 12px; padding-top: 12px; }
+
+/* spectrum card */
+.android .result-head { margin-bottom: 4px; }
+.android #view-title { font-size: 16px; }
+.android .plot { height: 260px; }
+.android .result-body { display: block; }
+
+/* rings and peaks */
+.android .results { display: block; }
+.android .targets { gap: 2px; max-width: none; }
+.android .target svg { width: 58px; }
+.android .target .tname { white-space: normal; overflow-wrap: anywhere; font-size: 10.5px; line-height: 1.15; min-height: 25px; }
+.android .call { font-size: 11px; }
+.android .peaks-col { margin-top: 14px; }
+.android .analysis-box table { font-size: 12.5px; }
+.android .analysis-box th, .android .analysis-box td { padding: 5px 4px; }
+.android .analysis-box th:nth-child(n+5), .android .analysis-box td:nth-child(n+5) { display: none; }
+.android .analysis-box .range { display: none; }
+.android .analysis-box h3 { margin: 0 0 6px; }
+
+/* ----------------------------------------------------------------- Analysis */
+.an-tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0; }
+.seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: none; padding: 6px 10px; font-size: 13px; color: var(--ink); }
+.seg button.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
+.android .lib-list li { padding: 8px 2px; }
+.android .lib-list input { width: 20px; height: 20px; }
+.android .preset-list li { padding: 10px 8px; }
+.android .tools-set select { width: auto; flex: 1; }
+.android .preset-editor input { font-size: 14px; padding: 6px; }
+
+/* ----------------------------------------------------------------- History */
+.android .module[data-panel=history] { background: none; border: 0; padding: 0; }
+.android .history li { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 10px 12px; margin-bottom: 8px; }
+.android .history li.active { border-color: var(--border); }
+.android .history .name { font-size: 15px; }
+.android .history .tag-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 5px; font-size: 12px; }
+.android .history .tag-warn { font-size: 12px; margin-top: 3px; }
+.set-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 8px 8px 4px;
+  background: var(--surface); border-bottom: 1px solid var(--border); }
+.set-title { flex: 1; min-width: 0; font-weight: 700; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-btn { border: 0; background: none; color: var(--ink-2); font-size: 22px; padding: 4px 10px; line-height: 1; }
+.set-head .rename { flex-basis: 100%; padding: 4px 8px 2px; }
+.set-head .rename input { flex: 1; width: auto; }
+.set-sub { color: var(--ink-2); font-size: 12px; margin: 10px 2px 0; overflow-wrap: anywhere; }
+
+/* ----------------------------------------------------------------- Device */
+.dev-kv { margin: 6px 0 10px; font-size: 14px; }
+.android #btn-detect, .android #btn-choose-mira { margin: 0 6px 8px 0; }
+.android .module[data-panel=device] .card { margin-top: 12px; background: var(--page); }
+.android .module[data-panel=device] .card h3 { margin-top: 0; }
+.steps { margin: 4px 0 0; padding-left: 20px; color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+
+/* ----------------------------------------------------------------- start confirmation */
+.modal { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .45);
+  display: flex; align-items: center; justify-content: center; padding: 20px; }
+.dialog { background: var(--surface); color: var(--ink); border-radius: 20px; padding: 20px; width: 100%; max-width: 360px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .3); }
+.dialog p { color: var(--ink-2); margin: 8px 0; line-height: 1.4; }
+.dialog p b { color: var(--ink); }
+.dialog-title { font-size: 19px; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0 0 10px; font-weight: 700; }
+.warn-badge { background: var(--critical); color: #fff; border-radius: 6px; padding: 0 6px; font-size: 14px; }
+.dialog-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.dialog-acts .btn { padding: 10px 16px; font-size: 15px; }
+
+/* debug builds: simulate-mode switch on the Device tab */
+.android #btn-debug { margin-top: 12px; }
+.android .note, .android #screen-foot { font-size: 11.5px; color: var(--muted); }

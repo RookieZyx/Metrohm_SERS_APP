@@ -47,6 +47,16 @@ class SersBridge(private val web: WebView, private val activity: MainActivity) {
     @JavascriptInterface
     fun isBluetooth(): Boolean = SersRuntime.transport != null && !SersRuntime.simulate
 
+    /** Debug build (shows the simulate-mode switch on the Device tab). */
+    @JavascriptInterface
+    fun isDebug(): Boolean = BuildConfig.DEBUG
+
+    /** Open the native debug dialog (simulate mode on/off). */
+    @JavascriptInterface
+    fun debugMenu() {
+        if (BuildConfig.DEBUG) activity.runOnUiThread { activity.showDebugMenu() }
+    }
+
     /** Open the native "Choose MIRA" list (Device tab). */
     @JavascriptInterface
     fun chooseMira() {

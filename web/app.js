@@ -411,7 +411,7 @@ function renderPlot(v) {
   const mean = cut(corr ? corr.mean : v.mean);
   const sd = cut(v.sd);
   const hasMean = mean && sd && reps.length >= 2;
-  const compact = !app.canControl;  // phone: mean ± SD only, no legend
+  const compact = !app.canControl || document.body.classList.contains("android");  // phone: mean ± SD only, no legend
 
   if (hasMean) {
     const lo = mean.map((m, i) => m - sd[i]);
@@ -489,20 +489,18 @@ function renderHistory() {
     name.className = "name";
     name.textContent = m.name;
     left.append(name);
-    const bits = [];
+    // Detected substances as coloured letters, then trace / peak preset as text.
+    const line = el("div", { className: "tag-line" });
     if (m.unmixing) {
       const det = m.unmixing.targets.filter((t) => t.detected && t.status !== "trace").map((t) => t.target);
       const tr = m.unmixing.targets.filter((t) => t.status === "trace").map((t) => t.target);
-      bits.push(m.unmixing.inconclusive ? "screen: ?"
-        : `screen: ${det.length ? det.join(" ") : "none"}${tr.length ? " (trace " + tr.join(" ") + ")" : ""}`);
+      if (m.unmixing.inconclusive) line.append("screen: ?");
+      else if (det.length) line.append(...det.map(tag));
+      else line.append("no substance detected");
+      if (tr.length) line.append(` trace ${tr.join(" ")}`);
     }
-    if (m.analysis && m.analysis.preset) bits.push(`peaks: ${m.analysis.preset}`);
-    if (bits.length) {
-      const line = document.createElement("div");
-      line.className = "tag-line";
-      line.textContent = bits.join(" · ");
-      left.append(line);
-    }
+    if (m.analysis && m.analysis.preset) line.append(`${m.unmixing ? " · " : ""}peaks: ${m.analysis.preset}`);
+    if (line.childNodes.length) left.append(line);
     if (m.status && m.status !== "complete") {
       const tag = document.createElement("div");
       tag.className = "tag-warn";
@@ -649,6 +647,8 @@ function connectWs() {
 async function onStart() {
   if (!updateEstimate()) return;
   const name = $("p-name").value.trim() || "sample";
+  // Android: "The laser will fire 3 times" must be confirmed first (phone.js).
+  if (window.sersConfirmStart && !(await window.sersConfirmStart(name, readForm()))) return;
   $("btn-start").disabled = true;
   try {
     // The new set and its spectra arrive over the WebSocket (set_started, spectrum, ...).
