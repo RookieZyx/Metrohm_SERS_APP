@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SERS App - MIRA DS</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/vendor/plotly.min.js"></script>
+</head>
+<!-- Starts in view-only (phone) layout; the PC layout is enabled once the server confirms
+     this client is the PC (127.0.0.1). -->
+<body class="viewer">
+<div class="app">
+
+  <!-- ===================== PC: module navigation ===================== -->
+  <nav class="rail control" aria-label="Modules">
+    <div class="logo">SERS</div>
+    <button class="rail-item" data-module="device" title="Device">
+      <span id="rail-device-dot" class="rail-dot"></span>
+      <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/><circle cx="12" cy="16" r="1.5"/><path d="M9 7h6"/></svg>
+      Device
+    </button>
+    <button class="rail-item" data-module="measure" title="Measure">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M10 9l5 3-5 3z"/></svg>
+      Measure
+    </button>
+    <button class="rail-item" data-module="analysis" title="Analysis">
+      <svg viewBox="0 0 24 24"><path d="M3 20h18"/><path d="M5 16l4-7 3 4 3-8 4 11"/></svg>
+      Analysis
+    </button>
+    <button class="rail-item" data-module="history" title="History">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>
+      History
+    </button>
+  </nav>
+
+  <!-- ===================== PC: module panel ===================== -->
+  <aside class="panel control" id="panel">
+
+    <section class="module" data-panel="device" hidden>
+      <h2>Device</h2>
+      <p id="device-title" class="device-title">Detecting device ...</p>
+      <ul id="device-hints" class="hints"></ul>
+      <button id="btn-detect" class="btn" hidden>Detect again</button>
+      <p id="phone-url" class="phone-url small" hidden></p>
+      <div id="sim-tools" class="sim-tools" hidden>
+        <span class="muted small">Simulator:</span>
+        <button class="btn btn-small" data-sim="plug">Plug in</button>
+        <button class="btn btn-small" data-sim="unplug">Unplug</button>
+        <button class="btn btn-small" data-sim="busy">Port busy</button>
+        <button class="btn btn-small" data-sim="free">Port free</button>
+      </div>
+    </section>
+
+    <section class="module" data-panel="measure" hidden>
+      <h2>Measure</h2>
+      <form id="params-form" autocomplete="off">
+        <label>Laser power level
+          <select id="p-laser" name="laser_power">
+            <option>1</option><option>2</option><option selected>3</option>
+            <option>4</option><option>5</option>
+          </select>
+        </label>
+        <label>Integration time (s)
+          <input id="p-int" name="int_time" type="number" min="0.1" max="10" step="0.1" value="1">
+        </label>
+        <label>Averages
+          <input id="p-avg" name="averages" type="number" min="1" max="10" step="1" value="1">
+        </label>
+        <label>Raster
+          <span class="switch"><input id="p-raster" name="raster" type="checkbox" checked> on</span>
+        </label>
+        <label>Peak preset
+          <select id="p-preset" name="preset"><option value="">None</option></select>
+        </label>
+        <label>Sample name
+          <input id="p-name" name="name" type="text" value="sample" maxlength="60" placeholder="sample">
+        </label>
+      </form>
+      <p class="screen-line">Screening: <span id="screen-summary">-</span>
+        <button id="btn-screen-edit" class="linkish" type="button">change</button></p>
+      <p class="estimate">Duration for 3 scans (estimate): <strong id="estimate">48 s</strong></p>
+      <button id="btn-start" class="btn btn-primary btn-wide" disabled>Start measurement</button>
+      <button id="btn-cancel" class="btn btn-wide" hidden>Cancel after this scan</button>
+      <p id="form-error" class="error" hidden></p>
+      <div class="progress">
+        <p id="progress-scan" class="big">-</p>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+          <div id="progress-bar" class="bar-fill"></div>
+        </div>
+        <dl class="kv">
+          <dt>Elapsed</dt><dd id="progress-elapsed">-</dd>
+          <dt>Remaining (estimate)</dt><dd id="progress-remaining">-</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="module" data-panel="analysis" hidden>
+      <h2>Analysis</h2>
+
+      <h3>Screening (blind test)</h3>
+      <ul id="lib-list" class="lib-list"></ul>
+      <p class="note">Each set is unmixed against the checked standards (full spectrum).
+        Detected if t &ge; 5; "trace" = detected but &lt; 5 % of the signal (uncertain);
+        x% = share of the detected substances' SERS signal (not of concentration).
+        Grey "?" = signal the library cannot explain.</p>
+      <p id="lib-info" class="note"></p>
+
+      <h3>Peak presets</h3>
+      <ul id="preset-list" class="preset-list"></ul>
+      <div class="row-buttons">
+        <button id="btn-new-preset" class="btn btn-small" type="button">New</button>
+        <button id="btn-edit-preset" class="btn btn-small" type="button">Edit</button>
+        <button id="btn-delete-preset" class="btn btn-small" type="button">Delete</button>
+        <button id="btn-suggest" class="btn btn-small" type="button" title="Find peaks in the viewed set">Suggest peaks</button>
+      </div>
+      <form id="preset-editor" class="preset-editor" hidden autocomplete="off">
+        <label class="pe-name-row">Name <input id="pe-name" type="text" maxlength="40" required></label>
+        <table class="pe-table">
+          <thead><tr><th>Peak</th><th>From (cm⁻¹)</th><th>To (cm⁻¹)</th><th></th></tr></thead>
+          <tbody id="pe-rows"></tbody>
+        </table>
+        <button id="pe-add" class="btn btn-small" type="button">Add peak</button>
+        <p id="pe-error" class="error" hidden></p>
+        <div class="row-buttons">
+          <button class="btn btn-primary" type="submit">Save</button>
+          <button id="pe-cancel" class="btn" type="button">Cancel</button>
+        </div>
+      </form>
+
+      <h3>Re-analyse viewed set</h3>
+      <div id="set-tools" class="set-tools" hidden>
+        <div class="tools-set">
+          <button id="btn-rescreen" class="btn btn-small" type="button">Re-screen with checked standards</button>
+        </div>
+        <div class="tools-set">
+          <select id="an-preset"><option value="">No peak preset</option></select>
+          <button id="btn-analyse" class="btn btn-small" type="button">Apply</button>
+        </div>
+      </div>
+      <p id="set-tools-hint" class="small muted">Open a saved set first.</p>
+    </section>
+
+    <section class="module" data-panel="history" hidden>
+      <h2>History <button id="btn-refresh" class="btn btn-small" title="Refresh">Refresh</button></h2>
+      <ul id="history" class="history"></ul>
+    </section>
+  </aside>
+
+  <!-- ===================== main area (PC and phone) ===================== -->
+  <main class="main">
+    <header class="top">
+      <span id="status-pill" class="pill pill-detecting">detecting</span>
+      <span id="status-msg" class="muted">Detecting device ...</span>
+      <span id="viewer-badge" class="pill pill-view" title="Control is only available on the PC running the app">View only</span>
+      <div class="top-right small muted">
+        <div id="device-info"></div>
+        <div id="top-phone-url" class="control"></div>
+      </div>
+    </header>
+
+    <!-- phone: one status line -->
+    <header class="phone-status">
+      <span id="ps-name" class="ps-name">SERS App</span>
+      <span id="ps-pill" class="pill pill-detecting">detecting</span>
+    </header>
+
+    <div class="content">
+      <section class="card result">
+        <div class="result-head pc-only">
+          <div class="result-title">
+            <h1 id="view-title">No measurement yet</h1>
+            <span id="view-sub" class="muted small"></span>
+          </div>
+          <form id="rename-form" class="rename control" hidden>
+            <input id="rename-input" type="text" maxlength="60" aria-label="New name">
+            <button id="btn-rename" class="btn btn-small" type="submit">Rename</button>
+          </form>
+        </div>
+        <h2 class="phone-only sec-title">Spectrum</h2>
+        <div class="plot-tools pc-only">
+          <label class="check"><input id="tg-baseline" type="checkbox"> Baseline-corrected view (ALS)</label>
+        </div>
+        <div class="result-body">
+          <div id="plot" class="plot"></div>
+          <dl id="view-params" class="kv used pc-only"></dl>
+        </div>
+      </section>
+
+      <section class="card results" id="results-card">
+        <div class="targets-col">
+          <h2 class="sec-title">Screening <span id="screen-note" class="screen-note"></span></h2>
+          <div id="targets" class="targets"></div>
+          <p id="screen-foot" class="note pc-only"></p>
+        </div>
+        <div class="peaks-col pc-only">
+          <div id="analysis-box" class="analysis-box"></div>
+        </div>
+      </section>
+      <p class="phone-only foot">x% = share of the detected substances' SERS signal (not concentration) · View only</p>
+    </div>
+  </main>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/peaks.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

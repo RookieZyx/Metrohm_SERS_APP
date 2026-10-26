@@ -1,0 +1,225 @@
+{
+  "FileType": 10,
+  "SyncNames": [
+    {
+      "Name": "ProcessorType",
+      "Description": "01",
+      "Version": "1"
+    },
+    {
+      "Name": "SerialNumber",
+      "Description": "192600200802531",
+      "Version": "0"
+    },
+    {
+      "Name": "Model",
+      "Description": "Mira",
+      "Version": "0"
+    },
+    {
+      "Name": "SplashScreen",
+      "Description": "metrohm",
+      "Version": "0"
+    },
+    {
+      "Name": "FeatureMode",
+      "Description": "",
+      "Version": "0"
+    },
+    {
+      "Name": "HardwareFeatureMode",
+      "Description": "",
+      "Version": "0"
+    },
+    {
+      "Name": "LaserClass",
+      "Description": "",
+      "Version": "3"
+    },
+    {
+      "Name": "LaserPowers",
+      "Description": "",
+      "Version": "5"
+    },
+    {
+      "Name": "Wavelength",
+      "Description": "",
+      "Version": "785"
+    },
+    {
+      "Name": "ImagerType",
+      "Description": "",
+      "Version": "1"
+    },
+    {
+      "Name": "LowerRange",
+      "Description": "",
+      "Version": "400"
+    },
+    {
+      "Name": "UpperRange",
+      "Description": "",
+      "Version": "2300"
+    },
+    {
+      "Name": "WavenumberCount",
+      "Description": "",
+      "Version": "1901"
+    },
+    {
+      "Name": "PixelCount",
+      "Description": "",
+      "Version": "1024"
+    },
+    {
+      "Name": "RoiStartPixel",
+      "Description": "",
+      "Version": "198"
+    },
+    {
+      "Name": "RoiEndPixel",
+      "Description": "",
+      "Version": "863"
+    },
+    {
+      "Name": "SmartTip",
+      "Description": "",
+      "Version": "1"
+    },
+    {
+      "Name": "NorthForkVersion",
+      "Description": "1.3.0.105",
+      "Version": "0"
+    },
+    {
+      "Name": "OSVersion",
+      "Description": "8.19",
+      "Version": "0"
+    },
+    {
+      "Name": "FoxCreekVersion",
+      "Description": "8.0.118",
+      "Version": "0"
+    },
+    {
+      "Name": "WagonHoundVersion",
+      "Description": "8.2.51",
+      "Version": "0"
+    },
+    {
+      "Name": "PackageVersion",
+      "Description": "8.0.3.56",
+      "Version": "0"
+    },
+    {
+      "Name": "PackageLabel",
+      "Description": "MIRA DS/XTR Package",
+      "Version": "0"
+    },
+    {
+      "Name": "PackageDescription",
+      "Description": "MIRA DS/XTR Release 8.0.3.56",
+      "Version": "0"
+    },
+    {
+      "Name": "DeviceName",
+      "Description": "Mira DS 192600200802531",
+      "Version": "0"
+    },
+    {
+      "Name": "BoardRev",
+      "Description": "1.1",
+      "Version": "0"
+    },
+    {
+      "Name": "Culture",
+      "Description": "",
+      "Version": "0"
+    },
+    {
+      "Name": "TimeZone",
+      "Description": "Australia/Sydney",
+      "Version": "0"
+    },
+    {
+      "Name": "BinaryFile",
+      "Description": "",
+      "Version": "1"
+    },
+    {
+      "Name": "YCalFit",
+      "Description": "",
+      "Version": "1"
+    },
+    {
+      "Name": "IsBdm",
+      "Description": "",
+      "Version": "0"
+    },
+    {
+      "Name": "XCoeff",
+      "Description": "-5.729838e+02,4.883446e+00,-1.864107e-03,-1.989736e-07,3.816636e-10",
+      "Version": "0"
+    },
+    {
+      "Name": "LastCalibration",
+      "Description": "2026-10-15 17:25:10",
+      "Version": "0"
+    },
+    {
+      "Name": "LastCalibrationUnixTime",
+      "Description": "",
+      "Version": "1792045568"
+    },
+    {
+      "Name": "LastSstDateTime",
+      "Description": "2026-10-15 17:25:35",
+      "Version": "0"
+    },
+    {
+      "Name": "LastSstPassed",
+      "Description": "",
+      "Version": "1"
+    },
+    {
+      "Name": "ForceVerify",
+      "Description": "",
+      "Version": "0"
+    },
+    {
+      "Name": "YCoeff",
+      "Description": "3.305826e+00,-7.653472e-03,9.308675e-06,-4.970314e-09,1.008861e-12",
+      "Version": "0"
+    },
+    {
+      "Name": "ScanNumber",
+      "Description": "",
+      "Version": "11470"
+    },
+    {
+      "Name": "ScanCount",
+      "Description": "",
+      "Version": "11470"
+    },
+    {
+      "Name": "BlueToothPin",
+      "Description": "9999",
+      "Version": "0"
+    },
+    {
+      "Name": "SupportsXtr",
+      "Description": "",
+      "Version": "0"
+    },
+    {
+      "Name": "HasXtr",
+      "Description": "",
+      "Version": "0"
+    },
+    {
+      "Name": "BaterryType",
+      "Description": "",
+      "Version": "1"
+    }
+  ]
+}
