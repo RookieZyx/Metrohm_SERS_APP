@@ -57,6 +57,12 @@ class SersBridge(private val web: WebView, private val activity: MainActivity) {
         if (BuildConfig.DEBUG) activity.runOnUiThread { activity.showDebugMenu() }
     }
 
+    /** Share a zip from `SERS_App/exports/` with the Android share sheet (History). */
+    @JavascriptInterface
+    fun shareFile(path: String) {
+        activity.runOnUiThread { activity.shareZip(path) }
+    }
+
     /** Open the native "Choose MIRA" list (Device tab). */
     @JavascriptInterface
     fun chooseMira() {

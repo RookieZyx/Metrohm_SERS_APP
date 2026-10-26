@@ -158,7 +158,8 @@
     </section>
 
     <section class="module" data-panel="history" hidden>
-      <h2>History <button id="btn-refresh" class="btn btn-small" title="Refresh">Refresh</button></h2>
+      <h2>History <span class="h2-buttons"><button id="btn-export-all" class="btn btn-small android-only" title="All sets and presets as one zip">Export all</button>
+        <button id="btn-refresh" class="btn btn-small" title="Refresh">Refresh</button></span></h2>
       <ul id="history" class="history"></ul>
     </section>
   </aside>
@@ -186,6 +187,7 @@
       <button id="set-back" class="icon-btn" type="button" aria-label="Back to History">&larr;</button>
       <span id="set-title" class="set-title"></span>
       <button id="set-rename" class="icon-btn" type="button" aria-label="Rename">&#9998;</button>
+      <button id="set-share" class="icon-btn" type="button" aria-label="Share">&#8682;</button>
     </header>
 
     <div class="content">

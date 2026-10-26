@@ -150,3 +150,5 @@ body.android { --top-h: 46px; --tab-h: 62px; padding: var(--top-h) 0 var(--tab-h
 /* debug builds: simulate-mode switch on the Device tab */
 .android #btn-debug { margin-top: 12px; }
 .android .note, .android #screen-foot { font-size: 11.5px; color: var(--muted); }
+.h2-buttons { display: inline-flex; gap: 6px; text-transform: none; letter-spacing: 0; }
+.icon-btn:disabled { opacity: .35; }

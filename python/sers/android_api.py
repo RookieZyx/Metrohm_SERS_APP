@@ -24,7 +24,7 @@ from urllib.parse import unquote
 
 import numpy as np
 
-from . import analysis, presets, storage, unmixing
+from . import analysis, export, presets, storage, unmixing
 from .logging_setup import setup_logging
 from .mira.device import Params
 from .worker import Busy, DeviceWorker
@@ -207,8 +207,10 @@ def dumps(obj: Any) -> str:
 class Api:
     """The route table around one (not yet started) :class:`DeviceWorker`."""
 
-    def __init__(self, worker: DeviceWorker) -> None:
+    def __init__(self, worker: DeviceWorker, exports_dir: Path | None = None) -> None:
         self.worker = worker
+        # Share / export zips (Android only): next to data/ unless given.
+        self.exports_dir = exports_dir or worker.data_dir.parent / "exports"
         self.hub = Hub()
         worker.add_listener(self.hub.publish)
         self.routes: list[Route] = []
@@ -235,6 +237,9 @@ class Api:
         r("POST", "/api/sets/{folder}/unmix", self.post_unmix)
         r("POST", "/api/sets/{folder}/analyse", self.post_analyse)
         r("POST", "/api/sets/{folder}/rename", self.post_rename)
+        # Android only: share / export (zip, then the Android share sheet)
+        r("POST", "/api/sets/{folder}/export", self.post_export_set)
+        r("POST", "/api/export", self.post_export_all)
 
     def _route(self, method: str, template: str, fn: Callable[..., Any]) -> None:
         pattern = re.compile("^" + re.sub(r"\{(\w+)\}", r"(?P<\1>[^/]+)", template) + "$")
@@ -496,6 +501,33 @@ class Api:
         return {"folder": new_folder, "name": new_name}
 
 
+    # ------------------------------------------------------------ share / export (Android)
+
+    def post_export_set(self, folder: str, body: dict) -> dict:
+        """Zip one saved set for sharing. The raw files are only read.
+
+        (A set being measured has no folder yet: it is saved when the set ends.)
+        """
+        try:
+            path = export.zip_set(folder, self.worker.data_dir, self.exports_dir)
+        except FileNotFoundError as exc:
+            raise self.refuse(exc, 404) from exc
+        except ValueError as exc:
+            raise self.refuse(exc, 404) from exc
+        return {"path": str(path), "name": path.name, "bytes": path.stat().st_size}
+
+    def post_export_all(self, body: dict) -> dict:
+        """Zip all saved sets and presets.json ("Export all"); refused while measuring
+        (the newest set is still being written: analysis, screening)."""
+        if self.worker.state == "measuring":
+            raise ApiError(409, "A set is being measured. Export when it is done.")
+        path, n_sets = export.zip_all(self.worker.data_dir, self.exports_dir, self.worker.presets_path)
+        if n_sets == 0:
+            path.unlink(missing_ok=True)
+            raise ApiError(404, "No saved sets to export.")
+        return {"path": str(path), "name": path.name, "bytes": path.stat().st_size, "sets": n_sets}
+
+
 # --------------------------------------------------------------------------- module API (Kotlin)
 
 _api: Api | None = None
@@ -536,7 +568,7 @@ def init(home: str, simulate: bool = False, transport: Any = None,
             poll_s = BT_RETRY_S
         worker = DeviceWorker(backend, home_path / "data", poll_s=poll_s,
                               presets_path=home_path / "presets.json")
-        _api = Api(worker)
+        _api = Api(worker, exports_dir=home_path / "exports")
         log.info("android api ready (%s), log %s",
                  "simulator" if simulate else "bluetooth", log_path)
         worker.begin()

@@ -85,6 +85,24 @@
   $("rename-form").addEventListener("submit", () => body.classList.remove("renaming"));
   $("set-head").append($("rename-form"));  // the rename field sits under the set title
 
+  // ---------------------------------------------------------------- share / export (milestone 5)
+
+  // Python zips (raw files are only read), Kotlin opens the Android share sheet.
+  async function shareZip(url, what) {
+    toast(`Preparing ${what} ...`, 2000);
+    try {
+      const res = await api("POST", url);
+      SersBridge.shareFile(res.path);
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+  $("set-share").addEventListener("click", () => {
+    const v = app.view;
+    if (v && v.folder) shareZip(`/api/sets/${encodeURIComponent(v.folder)}/export`, `${v.folder}.zip`);
+  });
+  $("btn-export-all").addEventListener("click", () => shareZip("/api/export", "a zip of all sets"));
+
   // ---------------------------------------------------------------- Analysis: raw / baseline
 
   $("an-tools").append($("btn-suggest"));
@@ -199,6 +217,8 @@
 
     const v = app.view;
     $("set-title").textContent = v ? v.name || "sample" : "";
+    $("set-share").disabled = !(v && v.folder);
+    $("btn-export-all").disabled = app.state === "measuring";
     const p = (v && v.params) || {};
     const sub = [];
     if (v && v.meta && v.meta.created) sub.push(fmtCreated(v.meta.created));

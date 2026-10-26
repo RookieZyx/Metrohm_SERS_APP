@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the export zips are shared (never the raw data folder). -->
+<paths>
+    <external-files-path name="exports" path="SERS_App/exports/" />
+</paths>

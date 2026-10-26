@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
@@ -20,7 +21,9 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
+import java.io.File
 import kotlin.system.exitProcess
 
 /**
@@ -180,6 +183,31 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    // ------------------------------------------------------------------ share / export
+
+    /**
+     * Share a zip made by `/api/sets/{folder}/export` or `/api/export`. Only files in
+     * `SERS_App/exports/` are accepted; the receiving app gets temporary read access.
+     */
+    fun shareZip(path: String) {
+        val exports = File(getExternalFilesDir(null), "SERS_App/exports").canonicalFile
+        val file = File(path).canonicalFile
+        if (file.parentFile != exports || !file.isFile || file.extension != "zip") {
+            Toast.makeText(this, "Nothing to share.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.exports", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "application/zip"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "SERS data: ${file.nameWithoutExtension}")
+            putExtra(Intent.EXTRA_TEXT, "SERS App (MIRA DS) data: ${file.name}")
+            clipData = ClipData.newRawUri(file.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, "Share ${file.name}"))
     }
 
     // ------------------------------------------------------------------ debug menu

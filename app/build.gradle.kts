@@ -12,7 +12,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = 1
-        versionName = "0.0.2-m2"
+        versionName = "0.0.5-m5"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
@@ -52,4 +52,5 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }
 
 dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
+    implementation("androidx.core:core:1.16.0") // FileProvider (share / export)
 }
