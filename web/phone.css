@@ -5,7 +5,11 @@ body:not(.android) .android-only { display: none !important; }
 #confirm-start[hidden] { display: none; }
 
 /* ----------------------------------------------------------------- frame */
-body.android { --top-h: 46px; --tab-h: 62px; padding: var(--top-h) 0 var(--tab-h); height: auto; font-size: 15px;
+body.android { --top-h: 46px; --tab-h: 62px;
+  /* type scale (~1.25): label · body · input/emphasis · title · hero */
+  --fs-label: 12px; --fs-body: 14px; --fs-em: 16px; --fs-title: 20px; --fs-hero: 28px;
+  padding: var(--top-h) 0 var(--tab-h); height: auto; font-size: var(--fs-body);
+  -webkit-font-smoothing: antialiased;
   overflow-x: hidden; }
 .android .plot { max-width: 100%; overflow: hidden; }
 .android .app { display: flex; flex-direction: column; height: auto; }
@@ -17,18 +21,18 @@ body.android { --top-h: 46px; --tab-h: 62px; padding: var(--top-h) 0 var(--tab-h
 .android .content { padding: 0 12px 12px; gap: 12px; overflow: visible; }
 .android .card { border-radius: 14px; padding: 12px; }
 .android .module { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
-.android .module h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin: 0 0 10px; }
+.android .module h2 { font-size: var(--fs-body); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin: 0 0 10px; }
 .android h3 { margin: 16px 0 6px; }
 
 /* status line (top) and tab bar (bottom) */
 .android .top { position: fixed; top: 0; left: 0; right: 0; z-index: 20; height: var(--top-h);
   padding: 0 12px; gap: 8px; flex-wrap: nowrap; }
-.android #status-msg { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.android #status-msg { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-body); }
 .android .top-right { margin-left: 0; white-space: nowrap; }
 .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: var(--tab-h); display: flex;
   background: var(--surface); border-top: 1px solid var(--border); padding: 6px 0 4px; }
 .tab { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
-  border: 0; background: none; color: var(--ink-2); font-size: 12px; padding: 0; }
+  border: 0; background: none; color: var(--ink-2); font-size: var(--fs-label); padding: 0; }
 .tab svg { width: 56px; height: 28px; padding: 2px 16px; border-radius: 14px; fill: none; stroke: currentColor;
   stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .tab.active { color: var(--accent); font-weight: 600; }
@@ -61,30 +65,30 @@ body.android { --top-h: 46px; --tab-h: 62px; padding: var(--top-h) 0 var(--tab-h
 /* ----------------------------------------------------------------- Measure */
 .android #params-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
 .android #params-form label { flex-direction: column; align-items: stretch; gap: 3px; margin: 0;
-  font-size: 12px; color: var(--ink-2); white-space: normal; }
+  font-size: var(--fs-label); color: var(--ink-2); white-space: normal; }
 .android .module form select, .android .module form input[type=number], .android .module form input[type=text],
 .android .module .switch { width: 100%; }
 .android input[type=number], .android input[type=text], .android select {
-  font-size: 16px; padding: 9px 10px; border-radius: 8px; background: var(--surface); color: var(--ink); }
-.android .switch { min-height: 40px; font-size: 15px; color: var(--ink); }
+  font-size: var(--fs-em); padding: 9px 10px; border-radius: 8px; background: var(--surface); color: var(--ink); }
+.android .switch { min-height: 40px; font-size: var(--fs-em); color: var(--ink); }
 .android .switch input { width: 20px; height: 20px; }
-.android .screen-line { font-size: 13px; margin: 10px 0 0; }
-.android .estimate { margin: 4px 0 4px; font-size: 13px; }
+.android .screen-line { font-size: var(--fs-body); margin: 10px 0 0; }
+.android .estimate { margin: 4px 0 4px; font-size: var(--fs-body); }
 .android .btn { border-radius: 10px; }
-.android .btn-wide { padding: 14px; font-size: 16px; margin-top: 8px; }
-.android .btn-small { padding: 7px 12px; font-size: 13px; }
+.android .btn-wide { padding: 14px; font-size: var(--fs-em); margin-top: 8px; }
+.android .btn-small { padding: 7px 12px; font-size: var(--fs-body); }
 .android.params-folded #params-form, .android.params-folded .screen-line,
 .android.params-folded .estimate, .android.params-folded #form-error { display: none; }
 .android:not(.params-folded) #p-summary { display: none; }
 .p-summary { display: flex; width: 100%; align-items: center; gap: 8px; text-align: left; border: 1px solid var(--border);
-  background: var(--page); color: var(--ink); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
-.p-summary .edit { margin-left: auto; color: var(--accent); font-size: 16px; }
+  background: var(--page); color: var(--ink); border-radius: 10px; padding: 10px 12px; font-size: var(--fs-body); }
+.p-summary .edit { margin-left: auto; color: var(--accent); display: inline-flex; }
 .android:not([data-state=measuring]) .progress { display: none; }
 .android .progress { margin-top: 12px; padding-top: 12px; }
 
 /* spectrum card */
 .android .result-head { margin-bottom: 4px; }
-.android #view-title { font-size: 16px; }
+.android #view-title { font-size: var(--fs-em); }
 .android .plot { height: 260px; }
 .android .result-body { display: block; }
 
@@ -92,10 +96,12 @@ body.android { --top-h: 46px; --tab-h: 62px; padding: var(--top-h) 0 var(--tab-h
 .android .results { display: block; }
 .android .targets { gap: 2px; max-width: none; }
 .android .target svg { width: 58px; }
-.android .target .tname { white-space: normal; overflow-wrap: anywhere; font-size: 10.5px; line-height: 1.15; min-height: 25px; }
-.android .call { font-size: 11px; }
+.android .target .tname { white-space: normal; overflow-wrap: normal; word-break: normal; hyphens: auto;
+  font-size: var(--fs-label); line-height: 1.2; min-height: 29px; color: var(--ink-2);
+  overflow: visible; text-overflow: clip; }
+.android .call { font-size: var(--fs-label); }
 .android .peaks-col { margin-top: 14px; }
-.android .analysis-box table { font-size: 12.5px; }
+.android .analysis-box table { font-size: var(--fs-label); }
 .android .analysis-box th, .android .analysis-box td { padding: 5px 4px; }
 .android .analysis-box th:nth-child(n+5), .android .analysis-box td:nth-child(n+5) { display: none; }
 .android .analysis-box .range { display: none; }
@@ -104,36 +110,40 @@ body.android { --top-h: 46px; --tab-h: 62px; padding: var(--top-h) 0 var(--tab-h
 /* ----------------------------------------------------------------- Analysis */
 .an-tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0; }
 .seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.seg button { border: 0; background: none; padding: 6px 10px; font-size: 13px; color: var(--ink); }
+.seg button { border: 0; background: none; padding: 6px 10px; font-size: var(--fs-body); color: var(--ink); }
 .seg button.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
 .android .lib-list li { padding: 8px 2px; }
 .android .lib-list input { width: 20px; height: 20px; }
 .android .preset-list li { padding: 10px 8px; }
 .android .tools-set select { width: auto; flex: 1; }
-.android .preset-editor input { font-size: 14px; padding: 6px; }
+.android .preset-editor input { font-size: var(--fs-body); padding: 6px; }
 
 /* ----------------------------------------------------------------- History */
 .android .module[data-panel=history] { background: none; border: 0; padding: 0; }
 .android .history li { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
   padding: 10px 12px; margin-bottom: 8px; }
 .android .history li.active { border-color: var(--border); }
-.android .history .name { font-size: 15px; }
-.android .history .tag-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 5px; font-size: 12px; }
-.android .history .tag-warn { font-size: 12px; margin-top: 3px; }
+.android .history .name { font-size: var(--fs-em); }
+.android .history .tag-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 5px; font-size: var(--fs-label); }
+.android .history .tag-warn { font-size: var(--fs-label); margin-top: 3px; }
 .set-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 8px 8px 4px;
   background: var(--surface); border-bottom: 1px solid var(--border); }
-.set-title { flex: 1; min-width: 0; font-weight: 700; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.icon-btn { border: 0; background: none; color: var(--ink-2); font-size: 22px; padding: 4px 10px; line-height: 1; }
+.set-title { flex: 1; min-width: 0; font-weight: 700; font-size: var(--fs-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-btn { border: 0; background: none; color: var(--ink-2); min-width: 44px; min-height: 44px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 22px; }
+.icon-btn:active { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.icon-btn svg, .p-summary .edit svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; }
 .set-head .rename { flex-basis: 100%; padding: 4px 8px 2px; }
 .set-head .rename input { flex: 1; width: auto; }
-.set-sub { color: var(--ink-2); font-size: 12px; margin: 10px 2px 0; overflow-wrap: anywhere; }
+.set-sub { color: var(--ink-2); font-size: var(--fs-label); margin: 10px 2px 0; overflow-wrap: anywhere; }
 
 /* ----------------------------------------------------------------- Device */
-.dev-kv { margin: 6px 0 10px; font-size: 14px; }
+.dev-kv { margin: 6px 0 10px; font-size: var(--fs-body); }
 .android #btn-detect, .android #btn-choose-mira { margin: 0 6px 8px 0; }
 .android .module[data-panel=device] .card { margin-top: 12px; background: var(--page); }
 .android .module[data-panel=device] .card h3 { margin-top: 0; }
-.steps { margin: 4px 0 0; padding-left: 20px; color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+.steps { margin: 4px 0 0; padding-left: 20px; color: var(--ink-2); font-size: var(--fs-body); line-height: 1.5; }
 
 /* ----------------------------------------------------------------- start confirmation */
 .modal { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .45);
@@ -142,21 +152,71 @@ body.android { --top-h: 46px; --tab-h: 62px; padding: var(--top-h) 0 var(--tab-h
   box-shadow: 0 10px 40px rgba(0, 0, 0, .3); }
 .dialog p { color: var(--ink-2); margin: 8px 0; line-height: 1.4; }
 .dialog p b { color: var(--ink); }
-.dialog-title { font-size: 19px; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0 0 10px; font-weight: 700; }
-.warn-badge { background: var(--critical); color: #fff; border-radius: 6px; padding: 0 6px; font-size: 14px; }
+.dialog-title { font-size: var(--fs-title); text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0 0 10px; font-weight: 700; }
+.warn-badge { background: var(--critical); color: #fff; border-radius: 6px; padding: 0 6px; font-size: var(--fs-body); }
 .dialog-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-.dialog-acts .btn { padding: 10px 16px; font-size: 15px; }
+.dialog-acts .btn { padding: 10px 16px; font-size: var(--fs-em); }
 
 /* debug builds: simulate-mode switch on the Device tab */
 .android #btn-debug { margin-top: 12px; }
-.android .note, .android #screen-foot { font-size: 11.5px; color: var(--muted); }
+.android .note, .android #screen-foot { font-size: var(--fs-label); color: var(--muted); }
 .h2-buttons { display: inline-flex; gap: 6px; text-transform: none; letter-spacing: 0; }
 .icon-btn:disabled { opacity: .35; }
 
 /* simulate mode: unmistakable (milestone 6 feedback) */
 .sim-banner { background: color-mix(in srgb, var(--warning) 22%, var(--surface)); border: 1px solid var(--warning);
-  color: var(--ink); border-radius: 10px; padding: 8px 10px; font-size: 13px; line-height: 1.35; margin: 0 0 10px; }
+  color: var(--ink); border-radius: 10px; padding: 8px 10px; font-size: var(--fs-body); line-height: 1.35; margin: 0 0 10px; }
 .android.simulated .top { background: color-mix(in srgb, var(--warning) 22%, var(--surface)); }
 .android.simulated #device-info { color: var(--ink); font-weight: 700; }
-.history .tag-sim { display: inline-block; font-size: 11px; font-weight: 700; color: var(--ink); margin-top: 4px;
+.history .tag-sim { display: inline-block; font-size: var(--fs-label); font-weight: 700; color: var(--ink); margin-top: 4px;
   background: color-mix(in srgb, var(--warning) 30%, transparent); border-radius: 6px; padding: 1px 6px; }
+
+/* ----------------------------------------------------------------- hierarchy (design review)
+   One heading style for every section label; the set name and the verdict are the only big text. */
+.android .module h2, .android h3, .android .sec-title, .android .analysis-box h3 {
+  font-size: var(--fs-label); font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--ink-2); margin: 0 0 8px; }
+.android .module h3 { margin-top: 16px; }
+.android .sec-title { margin: 0 0 6px; }
+.android #screen-note { display: none; }  /* replaced by the verdict */
+.android .device-title { font-size: var(--fs-title); }
+.android .big { font-size: var(--fs-hero); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.android .set-title, .android #view-title { letter-spacing: -.01em; }
+.android .call { font-size: var(--fs-label); }
+.android .note, .android #screen-foot, .android .set-sub { font-size: var(--fs-label); }
+
+/* Measure / set screen: the result leads, the spectrum supports it. */
+.android:not([data-tab=analysis]) #results-card { order: -1; }
+
+/* Verdict: the focal point of the results card. */
+.verdict { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0 0 12px;
+  font-size: var(--fs-title); line-height: 1.25; letter-spacing: -.01em; text-wrap: balance; }
+.verdict strong { font-weight: 600; }
+.verdict:empty { display: none; }
+.verdict-item { display: inline-flex; align-items: center; gap: 6px; }
+.verdict-item .tag { width: 22px; height: 22px; font-size: var(--fs-label); }
+.verdict-share { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.verdict-sub { flex-basis: 100%; font-size: var(--fs-body); color: var(--ink-2); letter-spacing: 0; }
+.verdict.unknown strong { color: var(--critical); }
+
+/* Rings: detected ones carry colour and weight; "not detected" steps back. */
+.android .target.quiet svg circle:first-child { stroke: color-mix(in srgb, var(--grid) 70%, transparent); }
+.android .target.quiet svg text { fill: var(--muted); }
+.android .target.quiet .tname, .android .target.quiet .call { color: var(--muted); font-weight: 400; }
+.android .target.hit .tname { color: var(--ink); font-weight: 600; }
+
+/* Explanations folded; one short stats line stays visible. */
+.screen-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  margin-top: 10px; font-size: var(--fs-label); color: var(--muted); font-variant-numeric: tabular-nums; }
+.howto { font-size: var(--fs-label); color: var(--ink-2); }
+.howto > summary { cursor: pointer; color: var(--accent); list-style: none; min-height: 32px;
+  display: inline-flex; align-items: center; }
+.howto > summary::-webkit-details-marker { display: none; }
+.howto > summary::before { content: "ⓘ "; }
+.howto[open] > summary { margin-bottom: 4px; }
+.screen-meta .howto { flex-basis: auto; }
+.screen-meta .howto[open] { flex-basis: 100%; }
+.android .module[data-panel=analysis] .howto { margin-top: 6px; display: block; }
+.android .peaks-col:has(#analysis-box:empty) { display: none; }
+.android .target .call { white-space: nowrap; }
+.android #set-sub { order: -2; margin-bottom: 0; }

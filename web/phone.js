@@ -194,11 +194,115 @@
 
   // ---------------------------------------------------------------- render hooks
 
+  // One statement in the status line (the pill colour carries the state); the message only
+  // when it adds something ("Done in 98 s", an error, the Bluetooth steps).
+  const STATUS_LABEL = { idle: "Ready", detecting: "Connecting", initializing: "Connecting",
+                         no_device: "Not connected", disconnected: "Not connected",
+                         busy: "Busy", error: "Error", offline: "App starting" };
+  function statusLine() {
+    const p = app.progress || {};
+    $("status-pill").textContent = app.state === "measuring"
+      ? `Measuring ${Math.max(p.index || 0, 1)}/${p.n || N_SCANS}`
+      : STATUS_LABEL[app.state] || app.state.replace("_", " ");
+    const quiet = ["Connected", "Detecting device ...", "Initializing ..."].includes(app.message)
+      || (app.state === "measuring" && /^Measuring /.test(app.message));
+    $("status-msg").textContent = quiet ? "" : app.message;
+  }
+  const baseRenderProgress = renderProgress;
+  renderProgress = function () {  // eslint-disable-line no-global-assign
+    baseRenderProgress();
+    statusLine();
+  };
+
   const baseRenderStatus = renderStatus;
   renderStatus = function () {  // eslint-disable-line no-global-assign
     baseRenderStatus();
+    statusLine();
     $("tab-device-dot").className = `tab-dot ${$("rail-device-dot").className.replace("rail-dot", "").trim()}`;
     renderPhone();
+  };
+
+  // Explanations are useful once, noise for the 50th set: fold them behind "How to read".
+  function howTo(label, ...nodes) {
+    const d = el("details", { className: "howto" }, el("summary", { textContent: label }));
+    nodes[0].before(d);
+    d.append(...nodes);
+    return d;
+  }
+  const anNotes = document.querySelector(".module[data-panel=analysis] > p.note");
+  howTo("How screening works", anNotes, $("lib-info"));
+
+  // Results card: verdict (the focal point) above the rings; short stats + folded legend below.
+  const verdict = el("div", { id: "verdict", className: "verdict" });
+  $("targets").before(verdict);
+  const stats = el("span", { className: "screen-stats" });
+  const meta = el("div", { className: "screen-meta" }, stats);
+  $("screen-foot").after(meta);
+  meta.append(howTo("How to read", $("screen-foot")));
+
+  // Soft hyphens so long substance names wrap between syllables in the narrow ring columns
+  // (the WebView has no hyphenation dictionary for `hyphens: auto`).
+  const SYLLABLES = { "Acetamiprid": "Aceta-miprid", "Chlorantraniliprole": "Chlor-antra-nili-prole",
+                      "Spirotetramat": "Spiro-tetra-mat", "Milbemycin oxime": "Milbe-mycin oxime" };
+  function breakable(name) {
+    const s = SYLLABLES[name];
+    if (s) return s.replace(/-/g, "\u00ad");
+    return name.replace(/\w{10,}/g, (w) => w.replace(/(.{5})(?=.{3})/g, "$1\u00ad"));
+  }
+
+  const baseRenderTargets = renderTargets;
+  renderTargets = function (v) {  // eslint-disable-line no-global-assign
+    baseRenderTargets(v);
+    const u = v && v.status !== "running" && !v.unmixingError ? v.unmixing : null;
+    verdict.replaceChildren();
+    verdict.className = "verdict";
+    meta.hidden = !u;
+    if (!u) return;
+    const trace = u.targets.filter((t) => t.status === "trace");
+    const hits = u.targets.filter((t) => t.detected && t.status !== "trace");
+    if (u.inconclusive) {
+      verdict.classList.add("unknown");
+      verdict.append(el("strong", { textContent: "Unknown signal" }),
+                     el("span", { className: "verdict-sub", textContent: "not explained by the library" }));
+    } else if (hits.length) {
+      verdict.classList.add("hit");
+      for (const t of hits) {
+        verdict.append(el("span", { className: "verdict-item" }, tag(t.target),
+          el("strong", { textContent: t.name }),
+          el("span", { className: "verdict-share", textContent: `${Math.round(t.share_percent)} %` })));
+      }
+    } else {
+      verdict.append(el("strong", { textContent: "No substance detected" }));
+    }
+    if (trace.length) {
+      verdict.append(el("span", { className: "verdict-sub",
+        textContent: `trace (uncertain): ${trace.map((t) => t.name).join(", ")}` }));
+    }
+    // Rings: detected ones carry the colour, the rest step back ("–" instead of "0%", "n.d.").
+    const nodes = [...$("targets").querySelectorAll(".target")];
+    u.targets.forEach((t, i) => {
+      const node = nodes[i];
+      const name = node && node.querySelector(".tname");
+      if (name) name.textContent = breakable(t.name);
+      if (!node || u.inconclusive) return;
+      const st = t.status || (t.detected ? "detected" : "not detected");
+      node.classList.toggle("quiet", st === "not detected");
+      node.classList.toggle("hit", st === "detected");
+      if (st === "not detected") {
+        const label = node.querySelectorAll("svg text")[1];
+        if (label) label.textContent = "–";
+        const call = node.querySelector(".call");
+        if (call) { call.textContent = "n.d."; call.title = "not detected"; }
+      }
+    });
+    stats.textContent = `Residual/noise ${fmtNum(u.residual_ratio, 1)} · R² ${fmtNum(u.r2, 2)}`;
+  };
+
+  const baseRenderAnalysis = renderAnalysis;
+  renderAnalysis = function (v) {  // eslint-disable-line no-global-assign
+    baseRenderAnalysis(v);
+    const note = $("analysis-box").querySelector(":scope > p.note");
+    if (note) howTo("How peaks are measured", note);
   };
 
   const baseRenderView = renderView;
@@ -219,7 +323,11 @@
     body.classList.toggle("simulated", !!app.simulated);
     $("sim-banner").hidden = !app.simulated;
     $("p-summary").textContent = paramsLine();
-    $("p-summary").append(el("span", { className: "edit", textContent: app.state === "measuring" ? "" : "✎" }));
+    if (app.state !== "measuring") {
+      const pen = el("span", { className: "edit" });
+      pen.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>';
+      $("p-summary").append(pen);
+    }
     if (body.classList.toggle("no-set", !app.view) === false && phone.hadNoSet) resizePlot();
     phone.hadNoSet = !app.view;
 
