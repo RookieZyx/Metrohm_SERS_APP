@@ -7,11 +7,12 @@ change and every new spectrum is passed to the registered listeners as a dict.
 States (CLAUDE.md v1.1)::
 
     detecting → no_device | busy | initializing → idle → measuring (scan i/3) → idle
-    plus disconnected (USB unplugged) and error
+    plus disconnected (USB unplugged / Bluetooth link lost) and error
 
 While ``no_device``, ``busy`` or ``disconnected`` the worker re-detects every
-``poll_s`` seconds; while ``idle`` it polls the port list to notice an unplug (no
-device commands are sent). ``error`` is only left by ``detect_again``.
+``poll_s`` seconds; while ``idle`` it polls the port list (or, for Bluetooth, the
+backend's ``link_alive()``) to notice an unplug (no device commands are sent).
+``error`` is only left by ``detect_again``.
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ from pathlib import Path
 from typing import Callable
 
 from .measurement import N_SCANS, SetResult, run_set
-from .mira.backend import Backend, PortBusy, PortGone
+from .mira.backend import Backend, NotReachable, PortBusy, PortGone
 from .mira.device import MiraDevice, Params
 from .presets import PRESETS_PATH, get_preset
 from .storage import DATA_DIR, analyse_saved_set, save_set, unmix_saved_set
@@ -267,6 +268,9 @@ class DeviceWorker:
 
     def _port_gone(self) -> bool:
         try:
+            link_alive = getattr(self.backend, "link_alive", None)
+            if link_alive is not None:  # Bluetooth: a bonded device is always "found"
+                return not link_alive()
             return self.backend.find() is None
         except Exception as exc:  # listing ports failed; don't flap the state
             log.error("port listing failed: %s", exc)
@@ -281,6 +285,9 @@ class DeviceWorker:
             self._set_state("detecting", "Detecting device ...")
         try:
             name = self.backend.find()
+        except NotReachable as exc:
+            self._not_reachable(exc, announce)
+            return
         except Exception as exc:
             log.error("port listing failed: %s", exc)
             name = None
@@ -297,13 +304,17 @@ class DeviceWorker:
         except PortGone:
             self._set_state_if_changed("no_device", "No device found")
             return
+        except NotReachable as exc:
+            self._not_reachable(exc, announce)
+            return
         except Exception as exc:
             log.error("opening %s failed: %s", name, exc)
             self._set_state("error", f"Could not open {name}: {exc}")
             return
 
         self._set_state("initializing", "Initializing ...")
-        dev = MiraDevice(port=port, port_name=name, simulate=self.backend.simulated)
+        dev = MiraDevice(port=port, port_name=name, simulate=self.backend.simulated,
+                         pc_control=getattr(self.backend, "pc_control", True))
         try:
             dev.connect()  # id, sync configuration get, software on
         except Exception as exc:
@@ -319,6 +330,12 @@ class DeviceWorker:
             self.device_info = {"port": dev.port_name, "serial": dev.serial_number,
                                 "firmware": dev.firmware, "simulated": dev.simulate}
         self._set_state("idle", "Connected")
+
+    def _not_reachable(self, exc: NotReachable, announce: bool) -> None:
+        """Known device that can't be reached: keep re-detecting, show the reason."""
+        log.info("device not reachable: %s", exc)
+        state = "disconnected" if self.state == "disconnected" and not announce else "no_device"
+        self._set_state_if_changed(state, str(exc))
 
     def _do_run(self, name: str, params: Params, preset_name: str | None,
                 screening: list[str]) -> None:

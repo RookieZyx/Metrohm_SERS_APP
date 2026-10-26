@@ -118,3 +118,24 @@ def test_parse_spectrum_payload_errors() -> None:
             b'[{"Intensities": [1, 2], "IntensitiesCount": 3, '
             b'"FirstWavenumber": 400, "ResolutionFactor": 1}]'
         )
+
+
+def test_without_pc_control_no_software_on_or_off() -> None:
+    """Bluetooth (PROTOCOL §8): only id + config read; close sends nothing."""
+    sim = FakeMiraSerial(start_delay=0, bluetooth_mode=True)
+    dev = MiraDevice(port=sim, pc_control=False)
+    dev.connect()
+    assert sim.received == ["id", "sync configuration get"]
+    assert not dev.software_on and not sim.software_mode
+    spec = dev.acquire_one()  # in Bluetooth Mode start works without software on
+    assert len(spec.y) == 1901
+    dev.close()
+    assert "software on" not in sim.received and "software off" not in sim.received
+
+
+def test_usb_simulator_refuses_start_without_software_on() -> None:
+    sim = FakeMiraSerial(start_delay=0)
+    dev = MiraDevice(port=sim, pc_control=False)
+    dev.connect()
+    with pytest.raises(MiraSyntaxError):
+        dev.acquire_one()

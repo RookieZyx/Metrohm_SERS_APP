@@ -39,6 +39,8 @@ class FakeMiraSerial:
         interlock_blocked: if True, ``start`` replies ``SYNTAX?`` (fault injection).
         corrupt_sha1: if True, sized downloads send a wrong SHA1 (fault injection).
         broken_id: if True, ``id`` returns garbage (initialization failure).
+        bluetooth_mode: the MIRA is in Bluetooth Mode: ``start`` works without
+            ``software on`` (PROTOCOL §8, A3). Over USB it replies ``SYNTAX?``.
     """
 
     def __init__(
@@ -49,12 +51,14 @@ class FakeMiraSerial:
         interlock_blocked: bool = False,
         corrupt_sha1: bool = False,
         broken_id: bool = False,
+        bluetooth_mode: bool = False,
     ) -> None:
         self.start_delay = start_delay
         self.timeout = timeout
         self.interlock_blocked = interlock_blocked
         self.corrupt_sha1 = corrupt_sha1
         self.broken_id = broken_id
+        self.bluetooth_mode = bluetooth_mode
         self.is_open = True
         self.unplugged = False
 
@@ -200,7 +204,7 @@ class FakeMiraSerial:
             self.int_time = float(parts[1])
             self._reply()
         elif cmd == "start":
-            if self.interlock_blocked or not self.software_mode:
+            if self.interlock_blocked or not (self.software_mode or self.bluetooth_mode):
                 self._reply("SYNTAX?")
             else:
                 self.laser_fires += 1

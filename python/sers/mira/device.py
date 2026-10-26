@@ -114,6 +114,8 @@ class MiraDevice:
         start_delay: simulator only — seconds each ``start`` takes.
         port: an already-open serial-like object (overrides ``simulate``).
         port_name: name of ``port`` for display/logs (e.g. ``COM3``).
+        pc_control: send ``software on`` after connecting (and ``software off`` on close).
+            ``False`` over Bluetooth (PROTOCOL §8): neither command is ever sent.
     """
 
     def __init__(
@@ -122,12 +124,14 @@ class MiraDevice:
         start_delay: float = 2.0,
         port: SerialLike | None = None,
         port_name: str | None = None,
+        pc_control: bool = True,
     ) -> None:
         self.simulate = simulate
         self.start_delay = start_delay
         self._port = port
         self._proto: MiraProtocol | None = None
         self.port_name: str | None = port_name
+        self.pc_control = pc_control
         self.serial_number: str | None = None
         self.firmware: str | None = None
         self.software_on = False
@@ -144,7 +148,10 @@ class MiraDevice:
         return self._proto
 
     def connect(self) -> None:
-        """Open the port, identify the device and send ``software on`` (once per session)."""
+        """Open the port, identify the device and send ``software on`` (once per session).
+
+        Without ``pc_control`` (Bluetooth) only ``id`` and the config read are sent.
+        """
         if self._port is None:
             if self.simulate:
                 from .simulator import FakeMiraSerial
@@ -168,8 +175,9 @@ class MiraDevice:
                 raise ProtocolError(f"unexpected id reply: {ident!r}")
             self.serial_number, self.firmware = m.group(1), m.group(2)
             self._read_config()
-            self.proto.command("software on")
-            self.software_on = True
+            if self.pc_control:
+                self.proto.command("software on")
+                self.software_on = True
         except Exception:
             self.close()
             raise

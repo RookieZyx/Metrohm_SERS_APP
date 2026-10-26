@@ -1,12 +1,14 @@
 """Where the app keeps its files: ``Documents\\SERS_App\\{data,logs}`` (CLAUDE.md v1.1).
 
 Kept outside the program/build folder so rebuilding or updating the exe can never
-delete measurements.
+delete measurements. On Android, Kotlin sets ``SERS_APP_HOME`` (to
+``getExternalFilesDir(null)/SERS_App``) before importing ``sers``.
 """
 from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -40,7 +42,13 @@ def documents_dir() -> Path:
     return Path.home() / "Documents"
 
 
-APP_HOME = documents_dir() / "SERS_App"
+def app_home() -> Path:
+    """``$SERS_APP_HOME`` if set (Android), else ``Documents/SERS_App``."""
+    env = os.environ.get("SERS_APP_HOME")
+    return Path(env) if env else documents_dir() / "SERS_App"
+
+
+APP_HOME = app_home()
 DATA_DIR = APP_HOME / "data"
 LOG_DIR = APP_HOME / "logs"
 

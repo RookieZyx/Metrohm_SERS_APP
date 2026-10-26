@@ -3,6 +3,13 @@
 A backend answers two questions for the device worker:
   ``find()``  — is a MIRA plugged in? (port name or None; sends nothing to the device)
   ``open()``  — open that port, raising :class:`PortBusy` if another program holds it.
+
+Optional (Bluetooth, see ``bt_backend.py``):
+  ``pc_control``      — False: never send ``software on`` / ``software off`` (default True).
+  ``link_alive()``    — is the link opened last still up? Used instead of ``find()`` to
+                         notice a lost device, because a bonded Bluetooth device is always
+                         "found". Must not send anything to the device.
+Both ``find()`` and ``open()`` may raise :class:`NotReachable` with a message for the user.
 """
 from __future__ import annotations
 
@@ -21,6 +28,13 @@ class PortBusy(Exception):
 
 class PortGone(Exception):
     """The port disappeared (unplugged) before or while opening it."""
+
+
+class NotReachable(Exception):
+    """The device is known but could not be reached (e.g. MIRA not in Bluetooth Mode).
+
+    The message is shown to the user; the worker keeps re-detecting.
+    """
 
 
 class Backend(Protocol):
