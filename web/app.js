@@ -629,6 +629,10 @@ function handleMessage(msg) {
       else if (msg.current.unmixing_error) toast(msg.current.unmixing_error, 8000);
       break;
     case "history_changed":
+      if (msg.deleted) {  // moved to trash (Android): forget it everywhere
+        if (app.current && app.current.folder === msg.deleted) app.current = null;
+        if (app.view && app.view.folder === msg.deleted) app.view = null;
+      }
       if (msg.renamed && app.view && app.view.folder === msg.renamed.from) {
         app.view.folder = msg.renamed.to;
         app.view.name = msg.renamed.to.slice(16);

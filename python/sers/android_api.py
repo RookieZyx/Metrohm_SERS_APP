@@ -214,6 +214,7 @@ class Api:
         self.worker = worker
         # Share / export zips (Android only): next to data/ unless given.
         self.exports_dir = exports_dir or worker.data_dir.parent / "exports"
+        self.trash_dir = worker.data_dir.parent / "trash"  # deleted sets (recoverable)
         self.hub = Hub()
         worker.add_listener(self.hub.publish)
         self.routes: list[Route] = []
@@ -241,6 +242,7 @@ class Api:
         r("POST", "/api/sets/{folder}/unmix", self.post_unmix)
         r("POST", "/api/sets/{folder}/analyse", self.post_analyse)
         r("POST", "/api/sets/{folder}/rename", self.post_rename)
+        r("POST", "/api/sets/{folder}/delete", self.post_delete)  # Android: move to trash
         # Android only: share / export (zip, then the Android share sheet)
         r("POST", "/api/sets/{folder}/export", self.post_export_set)
         r("POST", "/api/export", self.post_export_all)
@@ -496,6 +498,22 @@ class Api:
         worker.note_analysis(folder, result)
         self.hub.publish({"type": "analysis_changed", "folder": folder, "analysis": result})
         return {"folder": folder, "analysis": result}
+
+    def post_delete(self, folder: str, body: dict) -> dict:
+        """Delete a set from History: its folder moves to ``trash/`` (recoverable)."""
+        if self.worker.state == "measuring":
+            raise ApiError(409, "A set is being measured. Delete sets when it is done.")
+        try:
+            target = storage.delete_set(folder, self.worker.data_dir, self.trash_dir)
+        except FileNotFoundError as exc:
+            raise self.refuse(exc, 404) from exc
+        except ValueError as exc:
+            raise self.refuse(exc, 404) from exc
+        except OSError as exc:
+            raise self.refuse(exc, 400) from exc
+        self.worker.note_deleted(folder)
+        self.hub.publish({"type": "history_changed", "deleted": folder})
+        return {"folder": folder, "trash": str(target)}
 
     def post_rename(self, folder: str, body: dict) -> dict:
         name = _str(_field(body, "name"), ["body", "name"])

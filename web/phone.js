@@ -103,6 +103,22 @@
   });
   $("btn-export-all").addEventListener("click", () => shareZip("/api/export", "a zip of all sets"));
 
+  // Delete = move to SERS_App/trash/ (recoverable); asks first, not during a set.
+  $("set-delete").addEventListener("click", async () => {
+    const v = app.view;
+    if (!v || !v.folder) return;
+    if (!confirm(`Delete "${v.name}"?\n\nIt disappears from History. The files are moved to ` +
+                 `the app's trash folder (SERS_App/trash) and can still be recovered.`)) return;
+    try {
+      await api("POST", `/api/sets/${encodeURIComponent(v.folder)}/delete`);
+      closeSet();
+      await loadHistory();
+      toast(`Deleted ${v.name} (moved to trash)`);
+    } catch (e) {
+      toast(e.message);
+    }
+  });
+
   // ---------------------------------------------------------------- Analysis: raw / baseline
 
   $("an-tools").append($("btn-suggest"));
@@ -342,6 +358,7 @@
     const v = app.view;
     $("set-title").textContent = v ? v.name || "sample" : "";
     $("set-share").disabled = !(v && v.folder);
+    $("set-delete").disabled = !(v && v.folder) || app.state === "measuring";
     $("btn-export-all").disabled = app.state === "measuring";
     const p = (v && v.params) || {};
     const sub = [];

@@ -155,3 +155,26 @@ def test_rename_rejects_bad_folder(tmp_path: Path, folder: str) -> None:
 def test_rename_missing_set(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         rename_set("20261025_100000_nothere", "x", tmp_path)
+
+
+def test_delete_moves_set_to_trash(tmp_path: Path) -> None:
+    from sers.storage import delete_set, list_sets
+
+    data = tmp_path / "data"
+    for stamp in ("20261026_120000", "20261026_130000"):
+        p = data / f"{stamp}_a"
+        p.mkdir(parents=True)
+        (p / "meta.json").write_text('{"name": "a"}', encoding="utf-8")
+        (p / "rep1.json").write_bytes(b"raw")
+    target = delete_set("20261026_120000_a", data)
+    assert target == tmp_path / "trash" / "20261026_120000_a"
+    assert (target / "rep1.json").read_bytes() == b"raw"  # nothing erased
+    assert [m["folder"] for m in list_sets(data)] == ["20261026_130000_a"]
+    # same name deleted again gets a suffix instead of overwriting
+    (data / "20261026_120000_a").mkdir()
+    (data / "20261026_120000_a" / "meta.json").write_text("{}", encoding="utf-8")
+    assert delete_set("20261026_120000_a", data).name == "20261026_120000_a~2"
+    with pytest.raises(FileNotFoundError):
+        delete_set("20261026_120000_a", data)
+    with pytest.raises(ValueError):
+        delete_set("../data", data)

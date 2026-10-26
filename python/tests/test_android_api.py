@@ -282,3 +282,32 @@ def test_phone_default_pause_is_8_s(tmp_path: Path) -> None:
         for h in [h for h in root.handlers if getattr(h, "_sers_app", False)]:
             root.removeHandler(h)
             h.close()
+
+
+def test_delete_set_route(tmp_path: Path) -> None:
+    from api_client import Rig
+
+    rig = Rig(tmp_path, data_dir=tmp_path / "data")
+    try:
+        c = rig.client
+        ev = Events(rig.api)
+        wait_for(c, idle)
+        assert c.post("/api/start", json={"name": "gone"}).status_code == 200
+        assert c.post("/api/sets/20261026_120000_x/delete").status_code == 409  # measuring
+        wait_for(c, lambda s: idle(s) and s["current"]["status"] != "running", timeout=20)
+        folder = c.get("/api/history").json()[0]["folder"]
+        r = c.post(f"/api/sets/{folder}/delete")
+        assert r.status_code == 200 and r.json()["trash"].endswith(f"trash/{folder}")
+        assert c.get("/api/history").json() == []
+        assert (tmp_path / "trash" / folder / "rep1.json").is_file()
+        assert c.get("/api/state").json()["current"] is None  # no longer the current set
+        assert c.post(f"/api/sets/{folder}/delete").status_code == 404
+        msgs = []
+        while True:
+            try:
+                msgs.append(ev.receive_json(timeout=0.5))
+            except Exception:
+                break
+        assert {"type": "history_changed", "deleted": folder} in msgs
+    finally:
+        rig.close()

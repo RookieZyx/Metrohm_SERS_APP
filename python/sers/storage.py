@@ -201,6 +201,23 @@ def rename_set(folder: str, new_name: str, base_dir: Path = DATA_DIR) -> str:
     return new_folder
 
 
+def delete_set(folder: str, base_dir: Path = DATA_DIR, trash_dir: Path | None = None) -> Path:
+    """Remove a set from History by moving its folder to ``trash_dir`` (default: ``trash`` next
+    to ``base_dir``). Nothing is erased; the raw files stay recoverable. Returns the new path.
+    """
+    path = _check_folder(folder, base_dir)
+    trash = trash_dir or base_dir.parent / "trash"
+    trash.mkdir(parents=True, exist_ok=True)
+    target = trash / folder
+    n = 2
+    while target.exists():  # the same folder name deleted before
+        target = trash / f"{folder}~{n}"
+        n += 1
+    path.rename(target)
+    log.info("deleted set %s -> %s", folder, target)
+    return target
+
+
 # --------------------------------------------------------------------------- peak analysis (v1.2)
 
 PEAKS_HEADER = ["label", "lo", "hi", "rep", "position", "height_counts", "height_cps"]

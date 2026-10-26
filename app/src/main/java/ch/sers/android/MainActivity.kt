@@ -13,6 +13,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.webkit.JsResult
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -57,7 +58,7 @@ class MainActivity : Activity() {
         web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true // the page keeps small UI choices in localStorage
-        web.webChromeClient = WebChromeClient() // confirm() / alert()
+        web.webChromeClient = AppDialogs() // confirm() / alert() as app dialogs (no page URL)
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
                 view: WebView, request: WebResourceRequest,
@@ -133,6 +134,40 @@ class MainActivity : Activity() {
         // Closed by the user (not a configuration change): free the MIRA.
         if (isFinishing) SersRuntime.shutdown(SHUTDOWN_TIMEOUT_S)
         super.onDestroy()
+    }
+
+    /**
+     * The page's `confirm()` / `alert()` as plain app dialogs. WebView's default shows
+     * "The page at https://appassets… says:", which means nothing to the user.
+     * A confirm whose text starts with "Delete" gets a "Delete" button instead of "OK".
+     */
+    private inner class AppDialogs : WebChromeClient() {
+        override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean {
+            val (title, body) = splitMessage(message)
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle(title)
+                .setMessage(body)
+                .setPositiveButton(if (message.startsWith("Delete")) "Delete" else "OK") { _, _ -> result.confirm() }
+                .setNegativeButton("Cancel") { _, _ -> result.cancel() }
+                .setOnCancelListener { result.cancel() }
+                .show()
+            return true
+        }
+
+        override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean {
+            AlertDialog.Builder(this@MainActivity)
+                .setMessage(message)
+                .setPositiveButton("OK") { _, _ -> result.confirm() }
+                .setOnCancelListener { result.confirm() }
+                .show()
+            return true
+        }
+
+        /** First paragraph = title, the rest = message. */
+        private fun splitMessage(message: String): Pair<String, String?> {
+            val parts = message.split("\n\n", limit = 2)
+            return parts[0] to parts.getOrNull(1)
+        }
     }
 
     /** Back: the page first (dialog, set screen, other tab → Measure); otherwise close the app. */

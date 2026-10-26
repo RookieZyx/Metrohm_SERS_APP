@@ -224,6 +224,12 @@ class DeviceWorker:
                 if self.current.get("meta"):
                     self.current["meta"].update(folder=new_folder, name=new_name)
 
+    def note_deleted(self, folder: str) -> None:
+        """The set ``folder`` was deleted (moved to trash): forget it as the current set."""
+        with self._lock:
+            if self.current and self.current.get("folder") == folder:
+                self.current = None
+
     def note_analysis(self, folder: str, analysis: dict | None) -> None:
         """Keep ``current`` in sync when its saved set is re-analysed."""
         with self._lock:
