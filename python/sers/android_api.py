@@ -26,11 +26,12 @@ import numpy as np
 
 from . import analysis, export, presets, storage, unmixing
 from .logging_setup import setup_logging
-from .mira.device import Params
+from .mira.device import PAUSE_MAX_S, Params
 from .worker import Busy, DeviceWorker
 
 log = logging.getLogger("mira.android_api")
 
+PHONE_PAUSE_S = 8.0  # default pause between scans on the phone (user adjusts the probe)
 BT_RETRY_S = 5.0  # Bluetooth connects are slow: re-detect every ~5 s (CLAUDE.md)
 SIM_RETRY_S = 2.0
 
@@ -134,13 +135,15 @@ def _field(body: dict, key: str, default: Any = _MISSING) -> Any:
 
 
 def parse_params(d: Any, loc: list) -> Params:
-    """``ParamsIn``: laser 1–5, int_time 0.1–10 s, averages 1–10, raster (all optional)."""
+    """``ParamsIn``: laser 1–5, int_time 0.1–10 s, averages 1–10, raster, pause between scans
+    0–10 s (all optional; a missing pause is 0, as on the PC)."""
     d = _obj(d, loc)
     return Params(
         _int(d.get("laser_power", 3), loc + ["laser_power"], 1, 5),
         _float(d.get("int_time", 1.0), loc + ["int_time"], 0.1, 10),
         _int(d.get("averages", 1), loc + ["averages"], 1, 10),
         _bool(d.get("raster", True), loc + ["raster"]),
+        _float(d.get("pause_s", 0.0), loc + ["pause_s"], 0, PAUSE_MAX_S),
     )
 
 
@@ -227,6 +230,7 @@ class Api:
         r("POST", "/api/params", self.post_params)
         r("POST", "/api/start", self.post_start)
         r("POST", "/api/cancel", self.post_cancel)
+        r("POST", "/api/next", self.post_next)  # Android: end the pause between scans now
         r("POST", "/api/detect", self.post_detect)
         if worker.backend.simulated:
             r("POST", "/api/sim/{action}", self.post_sim)
@@ -367,6 +371,14 @@ class Api:
         params = None if p is None else parse_params(p, ["body", "params"])
         try:
             self.worker.start(storage.sanitize_name(name), params)
+        except Busy as exc:
+            raise self.refuse(exc) from exc
+        return self.worker.snapshot()
+
+    def post_next(self, body: dict) -> dict:
+        """"Fire now": end the pause between two scans; the next scan starts at once."""
+        try:
+            self.worker.skip_pause()
         except Busy as exc:
             raise self.refuse(exc) from exc
         return self.worker.snapshot()
@@ -570,6 +582,7 @@ def init(home: str, simulate: bool = False, transport: Any = None,
             poll_s = BT_RETRY_S
         worker = DeviceWorker(backend, home_path / "data", poll_s=poll_s,
                               presets_path=home_path / "presets.json")
+        worker.params = Params(pause_s=PHONE_PAUSE_S)
         _api = Api(worker, exports_dir=home_path / "exports")
         log.info("android api ready (%s), log %s",
                  "simulator" if simulate else "bluetooth", log_path)

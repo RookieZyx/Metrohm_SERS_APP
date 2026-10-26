@@ -31,6 +31,7 @@ log = logging.getLogger("mira.device")
 START_OVERHEAD_S = 14.5
 START_PER_INT_S = 1.65
 START_PER_EXTRA_AVERAGE_S = 4.2
+PAUSE_MAX_S = 10.0  # pause between the scans of a set (user adjusts the probe; laser off)
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,7 @@ class Params:
     int_time: float = 1.0
     averages: int = 1
     raster: bool = True
+    pause_s: float = 0.0  # wait between scans (laser off); the next scan then fires automatically
 
     def validate(self) -> "Params":
         """Raise ``ValueError`` if any value is outside the allowed UI range; return self."""
@@ -52,6 +54,8 @@ class Params:
             raise ValueError(f"averages must be 1-10, got {self.averages!r}")
         if not isinstance(self.raster, bool):
             raise ValueError(f"raster must be true/false, got {self.raster!r}")
+        if not 0 <= float(self.pause_s) <= PAUSE_MAX_S:
+            raise ValueError(f"pause between scans must be 0-{PAUSE_MAX_S:g} s, got {self.pause_s!r}")
         return self
 
     def scan_estimate_s(self, extra_s: float = 0.0) -> float:
@@ -63,8 +67,9 @@ class Params:
                 + START_PER_EXTRA_AVERAGE_S * (self.averages - 1) + extra_s)
 
     def set_estimate_s(self, n_scans: int = 3, extra_s: float = 0.0) -> float:
-        """Estimated set duration: ``n × (14.5 + 1.65 × int_time + 4.2 × (averages − 1) + extra)`` s."""
-        return n_scans * self.scan_estimate_s(extra_s)
+        """Estimated set duration: ``n × (14.5 + 1.65 × int_time + 4.2 × (averages − 1) + extra)``
+        plus ``(n − 1) × pause_s`` seconds."""
+        return n_scans * self.scan_estimate_s(extra_s) + max(0, n_scans - 1) * float(self.pause_s)
 
     def to_dict(self) -> dict:
         return asdict(self)

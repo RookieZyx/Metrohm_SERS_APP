@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import threading
+import time
 
 import numpy as np
 import pytest
@@ -88,3 +89,66 @@ def test_run_set_error_mid_set_keeps_completed_scans() -> None:
     assert sim.received.count("start") == 3  # third attempt failed, never retried
     mean, sd = res.stats()
     assert mean is not None
+
+
+# ------------------------------------------------------------------ pause between scans
+
+def test_pause_between_scans_waits_with_laser_off() -> None:
+    dev, sim = connected()
+    events: list[dict] = []
+    fires_at_wait: list[int] = []
+
+    def on_event(e: dict) -> None:
+        events.append(e)
+        if e["type"] == "waiting":
+            fires_at_wait.append(sim.laser_fires)
+
+    t0 = time.monotonic()
+    result = run_set(dev, Params(pause_s=0.3), on_event=on_event)
+    took = time.monotonic() - t0
+    assert result.status == "complete" and len(result.spectra) == 3
+    waits = [e for e in events if e["type"] == "waiting"]
+    assert [w["index"] for w in waits] == [1, 2]  # between scans only, not after the last
+    assert fires_at_wait == [1, 2]  # no extra laser shot during a pause
+    assert all(w["pause_s"] == 0.3 and w["until"] > time.time() - 5 for w in waits)
+    assert took >= 0.6
+    assert [e["type"] for e in events] == ["scan_started", "spectrum", "waiting",
+                                           "scan_started", "spectrum", "waiting",
+                                           "scan_started", "spectrum"]
+    assert sim.received.count("start") == 3
+
+
+def test_cancel_during_pause_stops_at_once_without_start() -> None:
+    dev, sim = connected()
+    cancel = threading.Event()
+
+    def on_event(e: dict) -> None:
+        if e["type"] == "waiting":
+            threading.Timer(0.1, cancel.set).start()
+
+    t0 = time.monotonic()
+    result = run_set(dev, Params(pause_s=10), cancel=cancel, on_event=on_event)
+    assert result.status == "cancelled" and len(result.spectra) == 1
+    assert sim.received.count("start") == 1
+    assert time.monotonic() - t0 < 3  # did not wait the full 10 s
+
+
+def test_fire_now_ends_the_pause_early() -> None:
+    dev, sim = connected()
+    skip = threading.Event()
+
+    def on_event(e: dict) -> None:
+        if e["type"] == "waiting":
+            threading.Timer(0.1, skip.set).start()
+
+    t0 = time.monotonic()
+    result = run_set(dev, Params(pause_s=10), on_event=on_event, skip_pause=skip)
+    assert result.status == "complete" and len(result.spectra) == 3
+    assert time.monotonic() - t0 < 5  # two 10 s pauses were skipped
+
+
+def test_pause_validation_and_estimate() -> None:
+    assert Params(pause_s=8).set_estimate_s(3) == pytest.approx(Params().set_estimate_s(3) + 16)
+    for bad in (-1, 10.5):
+        with pytest.raises(ValueError, match="pause"):
+            Params(pause_s=bad).validate()

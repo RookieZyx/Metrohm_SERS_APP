@@ -70,7 +70,8 @@ def test_save_complete_set(tmp_path: Path) -> None:
         assert (path / f"rep{i}.json").read_bytes() == spec.raw  # unmodified
     meta = json.loads((path / "meta.json").read_text(encoding="utf-8"))
     assert meta["status"] == "complete"
-    assert meta["params"] == {"laser_power": 3, "int_time": 1.0, "averages": 1, "raster": True}
+    assert meta["params"] == {"laser_power": 3, "int_time": 1.0, "averages": 1, "raster": True,
+                              "pause_s": 0.0}
     assert meta["scan_numbers"] == [s.scan_number for s in res.spectra]
     assert meta["device"] == {"serial": "192600200802531", "firmware": "8.0.118",
                               "simulated": False}

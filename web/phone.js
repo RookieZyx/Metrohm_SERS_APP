@@ -124,6 +124,7 @@
   function paramsLine() {
     const p = readForm();
     const bits = [`Laser ${p.laser_power}`, `${p.int_time} s`, `${p.averages} avg`, `raster ${p.raster ? "on" : "off"}`];
+    if (p.pause_s > 0) bits.push(`pause ${p.pause_s} s`);
     if (peaks.active) bits.push(peaks.active);
     bits.push($("p-name").value.trim() || "sample");
     return bits.join(" · ");
@@ -139,6 +140,10 @@
     $("cs-sim").hidden = !sim;
     $("cs-fire").textContent = sim ? "Run simulation" : "Fire laser";
     $("cs-time").textContent = fmtSeconds(estimateSet(p));
+    // Pauses: the laser is off, but the next scan then fires by itself (safety note).
+    $("cs-pause").hidden = sim || !(p.pause_s > 0);
+    $("cs-pause").textContent = `Between scans it waits ${p.pause_s} s (laser off) so you can adjust the probe - ` +
+      "then the laser fires again automatically. Keep hands out of the beam path when the countdown ends.";
     $("cs-params").replaceChildren(
       `Laser power ${p.laser_power} · ${p.int_time} s · ${p.averages} average${p.averages === 1 ? "" : "s"}` +
       ` · raster ${p.raster ? "on" : "off"}`, document.createElement("br"), "Sample: ",
@@ -201,11 +206,14 @@
                          busy: "Busy", error: "Error", offline: "App starting" };
   function statusLine() {
     const p = app.progress || {};
-    $("status-pill").textContent = app.state === "measuring"
+    const left = pauseLeft();
+    $("status-pill").textContent = left != null
+      ? `Waiting ${Math.ceil(left)} s`
+      : app.state === "measuring"
       ? `Measuring ${Math.max(p.index || 0, 1)}/${p.n || N_SCANS}`
       : STATUS_LABEL[app.state] || app.state.replace("_", " ");
     const quiet = ["Connected", "Detecting device ...", "Initializing ..."].includes(app.message)
-      || (app.state === "measuring" && /^Measuring /.test(app.message));
+      || (app.state === "measuring" && /^(Measuring|Waiting) /.test(app.message));
     $("status-msg").textContent = quiet ? "" : app.message;
   }
   const baseRenderProgress = renderProgress;

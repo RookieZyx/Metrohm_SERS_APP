@@ -94,7 +94,8 @@ def test_params_validation_and_update(rig: Rig) -> None:
                                     "raster": False})
     assert r.status_code == 200
     s = r.json()
-    assert s["params"] == {"laser_power": 4, "int_time": 2.0, "averages": 2, "raster": False}
+    assert s["params"] == {"laser_power": 4, "int_time": 2.0, "averages": 2, "raster": False,
+                         "pause_s": 0.0}
     assert s["estimate_s"] == pytest.approx(3 * (14.5 + 1.65 * 2 + 4.2 * 1), abs=0.1)
     c.post("/api/start", json={})
     wait_for(c, lambda s: idle(s) and s["current"]["status"] == "complete")
@@ -243,3 +244,41 @@ def test_phone_simulator_has_no_extra_download_time(tmp_path: Path) -> None:
         assert rig.client.get("/api/state").json()["scan_extra_s"] == 0.0
     finally:
         rig.close()
+
+
+def test_pause_param_and_fire_now(tmp_path: Path) -> None:
+    from api_client import Rig
+
+    rig = Rig(tmp_path)
+    try:
+        c = rig.client
+        wait_for(c, idle)
+        assert c.post("/api/params", json={"pause_s": 11}).status_code == 422
+        assert c.post("/api/next").status_code == 409  # no pause running
+        assert c.post("/api/start", json={"name": "p", "params": {"pause_s": 10}}).status_code == 200
+        s = wait_for(c, lambda s: (s["progress"] or {}).get("waiting_until"), timeout=10)
+        assert s["state"] == "measuring" and s["message"].startswith("Waiting 10 s")
+        assert s["estimate_s"] == round(rig.worker.params.set_estimate_s(3), 1)
+        assert c.post("/api/next").status_code == 200  # skip the pause
+        s = wait_for(c, lambda s: (s["progress"] or {}).get("index") == 2
+                     and not s["progress"].get("waiting_until"), timeout=5)
+        assert c.post("/api/cancel").status_code == 200
+        s = wait_for(c, lambda s: idle(s) and s["current"]["status"] != "running", timeout=10)
+        assert s["current"]["params"]["pause_s"] == 10
+    finally:
+        rig.close()
+
+
+def test_phone_default_pause_is_8_s(tmp_path: Path) -> None:
+    from sers import android_api
+
+    android_api.init(str(tmp_path / "SERS_App"), simulate=True, start_delay=0.02)
+    try:
+        status, text = android_api.handle("GET", "/api/state")
+        assert status == 200 and '"pause_s": 8.0' in text
+    finally:
+        android_api.shutdown(timeout=10)
+        root = logging.getLogger()
+        for h in [h for h in root.handlers if getattr(h, "_sers_app", False)]:
+            root.removeHandler(h)
+            h.close()

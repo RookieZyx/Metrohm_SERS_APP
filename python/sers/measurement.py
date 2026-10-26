@@ -67,14 +67,19 @@ def run_set(
     on_event: EventCallback | None = None,
     n_scans: int = N_SCANS,
     scan_extra_s: float = 0.0,
+    skip_pause: threading.Event | None = None,
 ) -> SetResult:
     """Configure the device once, then acquire ``n_scans`` spectra at the same spot.
 
     Cancel is checked only *between* scans — a running ``start`` is never interrupted.
+    Between scans the set waits ``params.pause_s`` (laser off, the user may adjust the probe);
+    ``cancel`` ends the pause at once (no further ``start``), ``skip_pause`` ends it early.
     Device errors stop the set (no retry) and are reported in the result, not raised.
     Events passed to ``on_event``:
       ``{"type": "scan_started", "index", "n", "elapsed_s", "remaining_s"}``
       ``{"type": "spectrum", "index", "n", "spectrum", "elapsed_s", "remaining_s"}``
+      ``{"type": "waiting", "index", "n", "pause_s", "until", "elapsed_s", "remaining_s"}``
+      (``index`` = the scan just done; ``until`` = wall-clock end of the pause, epoch seconds)
     """
     params.validate()
     cancel = cancel or threading.Event()
@@ -82,9 +87,15 @@ def run_set(
     result = SetResult(name=name, params=params, started=datetime.now(), n_planned=n_scans)
     t0 = time.monotonic()
 
-    def remaining(done: int) -> float:
-        per_scan = (time.monotonic() - t0) / done if done else params.scan_estimate_s(scan_extra_s)
-        return per_scan * (n_scans - done)
+    pause = float(params.pause_s)
+    skip = skip_pause or threading.Event()
+    paused = 0.0  # seconds spent in pauses so far (excluded from the per-scan time)
+
+    def remaining(done: int, pause_pending: bool = False, pause_left: float = 0.0) -> float:
+        per_scan = ((time.monotonic() - t0 - paused) / done if done
+                    else params.scan_estimate_s(scan_extra_s))
+        pauses = max(0, n_scans - done - 1) + (1 if pause_pending and done < n_scans else 0)
+        return per_scan * (n_scans - done) + pause * pauses + pause_left
 
     try:
         device.configure(params)
@@ -100,7 +111,19 @@ def run_set(
             log.info("scan %d/%d: ScanNumber %s, start %.1f s, download %.2f s",
                      i, n_scans, spec.scan_number, spec.start_s, spec.download_s)
             emit({"type": "spectrum", "index": i, "n": n_scans, "spectrum": spec,
-                  "elapsed_s": time.monotonic() - t0, "remaining_s": remaining(i)})
+                  "elapsed_s": time.monotonic() - t0,
+                  "remaining_s": remaining(i, pause_pending=pause > 0)})
+            if i < n_scans and pause > 0 and not cancel.is_set():
+                p0 = time.monotonic()
+                skip.clear()
+                emit({"type": "waiting", "index": i, "n": n_scans, "pause_s": pause,
+                      "until": time.time() + pause, "elapsed_s": p0 - t0,
+                      "remaining_s": remaining(i, pause_left=pause)})
+                log.info("waiting %.0f s before scan %d/%d", pause, i + 1, n_scans)
+                while (time.monotonic() - p0 < pause and not cancel.is_set()
+                       and not skip.is_set()):
+                    cancel.wait(0.05)
+                paused += time.monotonic() - p0
     except Exception as exc:
         result.status = "error"
         result.error = f"{type(exc).__name__}: {exc}"

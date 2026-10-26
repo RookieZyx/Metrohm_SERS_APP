@@ -86,6 +86,9 @@
         <label>Averages
           <input id="p-avg" name="averages" type="number" min="1" max="10" step="1" value="1">
         </label>
+        <label>Pause between scans (s)
+          <input id="p-pause" name="pause_s" type="number" min="0" max="10" step="1" value="0">
+        </label>
         <label>Raster
           <span class="switch"><input id="p-raster" name="raster" type="checkbox" checked> on</span>
         </label>
@@ -101,6 +104,7 @@
       <p class="estimate">Duration for 3 scans (estimate): <strong id="estimate">48 s</strong></p>
       <button id="btn-start" class="btn btn-primary btn-wide" disabled>Start measurement</button>
       <button id="btn-cancel" class="btn btn-wide" hidden>Cancel after this scan</button>
+      <button id="btn-next" class="btn btn-wide" hidden>Fire next scan now</button>
       <p id="form-error" class="error" hidden></p>
       <div class="progress">
         <p id="progress-scan" class="big">-</p>
@@ -250,6 +254,7 @@
   <div class="dialog" role="alertdialog" aria-labelledby="cs-title">
     <h3 id="cs-title" class="dialog-title"><span class="warn-badge">&#9888;</span> Start measurement?</h3>
     <p id="cs-laser"><b>The laser will fire 3 times</b> (Class 3B), about <b id="cs-time">48 s</b> in total, at the same spot.</p>
+    <p id="cs-pause" hidden></p>
     <p id="cs-sim" class="sim-banner" hidden><b>Simulator: no laser fires.</b> The MIRA is not used; the set
       contains stored test spectra (about 6 s).</p>
     <p id="cs-params"></p>

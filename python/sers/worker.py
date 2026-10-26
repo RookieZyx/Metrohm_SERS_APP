@@ -71,6 +71,7 @@ class DeviceWorker:
         self._jobs: queue.Queue[tuple] = queue.Queue()
         self._lock = threading.RLock()
         self._cancel = threading.Event()
+        self._skip_pause = threading.Event()  # "Fire now": end the pause between scans early
         self._listeners: list[Listener] = []
         self._thread = threading.Thread(target=self._run, name="device-worker", daemon=True)
         self.software_off_sent = False
@@ -175,6 +176,7 @@ class DeviceWorker:
             self.progress = {"index": 0, "n": N_SCANS, "started_at": time.time(),
                              "elapsed_s": 0.0,
                              "remaining_s": self.params.set_estimate_s(N_SCANS, self.scan_extra_s),
+                             "waiting_until": None,
                              "cancel_requested": False}
             self.current = {"name": name, "params": self.params.to_dict(), "x": None,
                             "reps": [], "mean": None, "sd": None, "status": "running",
@@ -196,6 +198,13 @@ class DeviceWorker:
             self.progress["cancel_requested"] = True
             self.message = "Cancelling after the current scan ..."
         self._emit_state()
+
+    def skip_pause(self) -> None:
+        """End the pause between two scans now; the next scan (laser) starts at once."""
+        with self._lock:
+            if self.state != "measuring" or not self.progress.get("waiting_until"):
+                raise Busy("No pause between scans is running.")
+            self._skip_pause.set()
 
     def detect_again(self) -> None:
         """Manual "Detect again" (allowed when not ready: no device, busy, disconnected, error)."""
@@ -345,17 +354,24 @@ class DeviceWorker:
                 screening: list[str]) -> None:
         assert self._device is not None
         result = run_set(self._device, params, name=name, cancel=self._cancel,
-                         on_event=self._on_measure_event, scan_extra_s=self.scan_extra_s)
+                         on_event=self._on_measure_event, scan_extra_s=self.scan_extra_s,
+                         skip_pause=self._skip_pause)
         self._finish(result, preset_name, screening)
 
     def _on_measure_event(self, e: dict) -> None:
         with self._lock:
             self.progress.update(index=e["index"], n=e["n"], elapsed_s=e["elapsed_s"],
                                  remaining_s=e["remaining_s"],
-                                 scan_done=e["type"] == "spectrum")
+                                 scan_done=e["type"] in ("spectrum", "waiting"),
+                                 waiting_until=e.get("until"))
             if e["type"] == "scan_started":
                 if not self.progress.get("cancel_requested"):
                     self.message = f"Scan {e['index']} / {e['n']}"
+                msg = None
+            elif e["type"] == "waiting":
+                if not self.progress.get("cancel_requested"):
+                    self.message = (f"Waiting {e['pause_s']:g} s - scan {e['index'] + 1} / {e['n']} "
+                                    "then fires automatically")
                 msg = None
             else:
                 s = e["spectrum"]

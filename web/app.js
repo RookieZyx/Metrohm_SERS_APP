@@ -66,7 +66,8 @@ function fmtCreated(iso) {
 function estimateSet(p) {
   // Same model as Params.set_estimate_s (PROTOCOL.md §6); + the link's extra time per scan
   // (Bluetooth packet download, §8.1), sent by the server in the snapshot.
-  return N_SCANS * (14.5 + 1.65 * p.int_time + 4.2 * (p.averages - 1) + (app.scanExtraS || 0));
+  return N_SCANS * (14.5 + 1.65 * p.int_time + 4.2 * (p.averages - 1) + (app.scanExtraS || 0))
+    + (N_SCANS - 1) * (p.pause_s || 0);
 }
 
 function toast(msg, ms = 4000) {
@@ -147,12 +148,14 @@ function readForm() {
     int_time: parseFloat($("p-int").value),
     averages: parseInt($("p-avg").value, 10),
     raster: $("p-raster").checked,
+    pause_s: parseFloat($("p-pause").value || "0"),
   };
 }
 
 function validateForm(p) {
   if (!(p.int_time >= 0.1 && p.int_time <= 10)) return "Integration time must be 0.1-10 s.";
   if (!(Number.isInteger(p.averages) && p.averages >= 1 && p.averages <= 10)) return "Averages must be 1-10.";
+  if (!(p.pause_s >= 0 && p.pause_s <= 10)) return "Pause between scans must be 0-10 s.";
   return null;
 }
 
@@ -163,6 +166,7 @@ function writeForm(p) {
   set($("p-int"), String(p.int_time));
   set($("p-avg"), String(p.averages));
   $("p-raster").checked = p.raster;
+  set($("p-pause"), String(p.pause_s ?? 0));
   updateEstimate();
 }
 
@@ -238,6 +242,11 @@ function renderStatus() {
   $("btn-start").hidden = measuring;
   $("btn-cancel").hidden = !measuring;
   $("btn-cancel").disabled = !!(app.progress && app.progress.cancel_requested);
+  const pausing = pauseLeft() != null;
+  // In a pause, Cancel takes effect at once (no further scan); otherwise after the running scan.
+  $("btn-cancel").textContent = pausing ? "Cancel set (no more scans)" : "Cancel after this scan";
+  $("btn-next").hidden = !pausing;
+  $("btn-next").disabled = !pausing;
   for (const el of $("params-form").elements) el.disabled = !ready;
   $("btn-rename").disabled = !ready;
   $("rename-input").disabled = !ready;
@@ -277,7 +286,10 @@ function renderProgress() {
     : p.elapsed_s;
   const remaining = measuring ? Math.max(0, p.remaining_s - since) : 0;
   const shown = Math.max(p.index || 0, 1);
-  $("progress-scan").textContent = measuring
+  const left = pauseLeft();
+  $("progress-scan").textContent = left != null
+    ? `waiting - scan ${(p.index || 0) + 1} in ${Math.ceil(left)} s`
+    : measuring
     ? `scan ${shown} / ${p.n}`
     : `${(app.current && app.current.reps.length) || 0} / ${p.n} scans`;
   $("progress-elapsed").textContent = fmtSeconds(elapsed);
@@ -673,6 +685,22 @@ async function onCancel() {
   }
 }
 
+// Between scans: end the pause now (the next scan fires at once).
+async function onNext() {
+  $("btn-next").disabled = true;
+  try {
+    await api("POST", "/api/next");
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+// Seconds left in the pause between scans, or null when not pausing.
+function pauseLeft() {
+  const until = app.state === "measuring" && app.progress && app.progress.waiting_until;
+  return until ? Math.max(0, until - (now() + app.clockOffset)) : null;
+}
+
 async function onDetect() {
   try {
     await api("POST", "/api/detect");
@@ -711,13 +739,14 @@ async function onRename(ev) {
 }
 
 function init() {
-  for (const id of ["p-laser", "p-int", "p-avg", "p-raster"]) {
+  for (const id of ["p-laser", "p-int", "p-avg", "p-raster", "p-pause"]) {
     $(id).addEventListener("change", onParamsChanged);
     $(id).addEventListener("input", updateEstimate);
   }
   $("params-form").addEventListener("submit", (e) => e.preventDefault());
   $("btn-start").addEventListener("click", onStart);
   $("btn-cancel").addEventListener("click", onCancel);
+  $("btn-next").addEventListener("click", onNext);
   $("btn-detect").addEventListener("click", onDetect);
   $("btn-choose-mira").addEventListener("click", () => window.SersBridge.chooseMira());
   $("sim-tools").addEventListener("click", onSim);

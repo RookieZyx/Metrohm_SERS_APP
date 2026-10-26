@@ -220,3 +220,9 @@ body.android { --top-h: 46px; --tab-h: 62px;
 .android .peaks-col:has(#analysis-box:empty) { display: none; }
 .android .target .call { white-space: nowrap; }
 .android #set-sub { order: -2; margin-bottom: 0; }
+/* sample name spans the row (odd number of parameter fields) */
+.android #params-form label:last-child { grid-column: 1 / -1; }
+#cs-pause { color: var(--ink); }
+/* the dialog title is a title, not a section label (overrides the label style above) */
+.android .dialog .dialog-title { font-size: var(--fs-title); font-weight: 700; text-transform: none;
+  letter-spacing: -.01em; color: var(--ink); margin: 0 0 10px; }
