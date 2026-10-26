@@ -64,8 +64,9 @@ function fmtCreated(iso) {
 }
 
 function estimateSet(p) {
-  // Same model as Params.set_estimate_s (PROTOCOL.md §6).
-  return N_SCANS * (14.5 + 1.65 * p.int_time + 4.2 * (p.averages - 1));
+  // Same model as Params.set_estimate_s (PROTOCOL.md §6); + the link's extra time per scan
+  // (Bluetooth packet download, §8.1), sent by the server in the snapshot.
+  return N_SCANS * (14.5 + 1.65 * p.int_time + 4.2 * (p.averages - 1) + (app.scanExtraS || 0));
 }
 
 function toast(msg, ms = 4000) {
@@ -501,6 +502,9 @@ function renderHistory() {
     }
     if (m.analysis && m.analysis.preset) line.append(`${m.unmixing ? " · " : ""}peaks: ${m.analysis.preset}`);
     if (line.childNodes.length) left.append(line);
+    if (m.device && m.device.simulated) {
+      left.append(el("div", { className: "tag-sim", textContent: "SIM - simulator, not a real measurement" }));
+    }
     if (m.status && m.status !== "complete") {
       const tag = document.createElement("div");
       tag.className = "tag-warn";
@@ -555,6 +559,7 @@ function handleMessage(msg) {
     case "snapshot":
       setControlMode(!!msg.can_control);
       app.simulated = !!msg.simulated;
+      app.scanExtraS = msg.scan_extra_s || 0;  // before writeForm: it updates the estimate
       renderPhoneUrl(msg.phone_url);
       app.current = msg.current;  // before applyState: progress text uses it
       applyState(msg);

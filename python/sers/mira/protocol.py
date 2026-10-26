@@ -28,6 +28,15 @@ TIMEOUT_SOFTWARE = 30.0
 TIMEOUT_START = 120.0
 TIMEOUT_DOWNLOAD = 30.0
 
+# Packet download over Bluetooth (PROTOCOL.md §8.1, from the official BluetoothNorthForkDeviceBridge).
+PACKET_SIZE = 500                       # ReceivePacketSize of the official software
+PACKET_TRAILER_LEN = SHA1_HEX_LEN + 1   # each packet: <data><40-char hex SHA1 of the data><1 byte>
+PACKET_TIMEOUT = 10.0                   # per packet
+PACKET_TOTAL_TIMEOUT = 120.0            # whole transfer
+PACKET_MAX_RETRIES = 10                 # then the host sends 'n' (abort)
+PACKET_WRONG_LENGTH_PENALTY = 5         # a packet of the wrong length counts 5 retries (official)
+PACKET_END_TIMEOUT = 0.3                # after the final 'y' (the MIRA sends nothing there, §8.1)
+
 INT_TIME_MIN = 0.01
 INT_TIME_MAX = 100.0
 AVERAGES_MAX = 10
@@ -78,6 +87,8 @@ _SIMPLE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
     )
 )
 SIZED_COMMANDS: frozenset[str] = frozenset({"sync configuration get", "downloadsha1 lastspectrum"})
+# Read-only, no laser. Over Bluetooth instead of `downloadsha1 lastspectrum` (§8.1).
+PACKET_COMMANDS: frozenset[str] = frozenset({f"downloadpacket {PACKET_SIZE} lastspectrum"})
 
 
 def validate_command(cmd: str) -> None:
@@ -88,7 +99,7 @@ def validate_command(cmd: str) -> None:
     """
     if not isinstance(cmd, str):
         raise CommandNotAllowed(f"command must be str, got {type(cmd).__name__}")
-    if cmd in SIZED_COMMANDS:
+    if cmd in SIZED_COMMANDS or cmd in PACKET_COMMANDS:
         return
     for pat in _SIMPLE_PATTERNS:
         m = pat.fullmatch(cmd)
@@ -112,7 +123,7 @@ def default_timeout(cmd: str) -> float:
         return TIMEOUT_START
     if cmd.startswith("software "):
         return TIMEOUT_SOFTWARE
-    if cmd in SIZED_COMMANDS:
+    if cmd in SIZED_COMMANDS or cmd in PACKET_COMMANDS:
         return TIMEOUT_DOWNLOAD
     return TIMEOUT_SIMPLE
 
@@ -210,8 +221,8 @@ class MiraProtocol:
 
         Raises :class:`MiraSyntaxError` if the device answers ``SYNTAX?``.
         """
-        if cmd in SIZED_COMMANDS:
-            raise ProtocolError(f"{cmd!r} is a sized download; use sized_download()")
+        if cmd in SIZED_COMMANDS or cmd in PACKET_COMMANDS:
+            raise ProtocolError(f"{cmd!r} is a download; use sized_download() / packet_download()")
         timeout = default_timeout(cmd) if timeout is None else timeout
         t0 = time.monotonic()
         log.info("> %s", cmd)
@@ -256,3 +267,90 @@ class MiraProtocol:
         verify_sha1(payload, sha)
         log.info("< %d bytes, SHA1 ok (%.2f s)", size, time.monotonic() - t0)
         return payload
+
+    def _read_upto(self, n: int, timeout: float) -> bytes:
+        """Up to ``n`` bytes, stopping early only when ``timeout`` runs out."""
+        buf = b""
+        deadline = time.monotonic() + timeout
+        while len(buf) < n and time.monotonic() < deadline:
+            buf += self.port.read(n - len(buf))
+        return buf
+
+    def packet_download(self, cmd: str, timeout: float | None = None,
+                        packet_timeout: float = PACKET_TIMEOUT,
+                        total_timeout: float = PACKET_TOTAL_TIMEOUT) -> bytes:
+        """Packet download over Bluetooth (PROTOCOL.md §8.1); returns the same payload as
+        ``downloadsha1``.
+
+        After the size reply the host asks for each packet with ``y`` (next) or ``r`` (resend
+        the same packet). Each packet is ``<data><40-char hex SHA1 of data><1 byte>`` and is
+        checked on its own. More than :data:`PACKET_MAX_RETRIES` retries → ``n`` (abort) and
+        :class:`ChecksumError` / :class:`MiraTimeout`. When all data is in, a final ``y``.
+        """
+        if cmd not in PACKET_COMMANDS:
+            raise ProtocolError(f"{cmd!r} is not a packet-download command")
+        packet = int(cmd.split()[1])
+        timeout = default_timeout(cmd) if timeout is None else timeout
+        t0 = time.monotonic()
+        log.info("> %s", cmd)
+        self._send(cmd)
+        body = parse_reply(self._read_until_prompt(timeout, cmd))
+        if body == "SYNTAX?":
+            log.info("< 'SYNTAX?'")
+            raise MiraSyntaxError(f"device replied SYNTAX? to {cmd!r}")
+        size = parse_size(body)
+        log.info("< size %d, packets of %d", size, packet)
+
+        received = bytearray()
+        last_ok, retries, n_packets, n_resent = True, 0, 0, 0
+        last_problem = ""
+        while len(received) < size:
+            if time.monotonic() - t0 > total_timeout:
+                self.port.write(b"n")
+                raise MiraTimeout(f"packet download not done after {total_timeout:.0f} s "
+                                  f"({len(received)}/{size} bytes) for {cmd!r}")
+            if last_ok:
+                self.port.write(b"y")
+                retries = 0
+            else:
+                retries += 1
+                if retries > PACKET_MAX_RETRIES:
+                    self.port.write(b"n")
+                    log.warning("packet download aborted ('n') at %d/%d bytes: %s",
+                                len(received), size, last_problem)
+                    exc = MiraTimeout if "length" in last_problem else ChecksumError
+                    raise exc(f"packet download gave up after {PACKET_MAX_RETRIES} retries at "
+                              f"{len(received)}/{size} bytes for {cmd!r}: {last_problem}")
+                self.port.write(b"r")
+                n_resent += 1
+            chunk = min(packet, size - len(received))
+            want = chunk + PACKET_TRAILER_LEN
+            data = self._read_upto(want, packet_timeout)
+            if len(data) != want:
+                last_ok = False
+                retries += PACKET_WRONG_LENGTH_PENALTY
+                last_problem = f"packet length {len(data)} != {want}"
+                log.warning("packet at %d: %s, asking again", len(received), last_problem)
+                self.port.reset_input_buffer()  # drop a partial packet before 'r'
+                continue
+            sha = data[chunk:chunk + SHA1_HEX_LEN].decode("ascii", "replace")
+            if hashlib.sha1(data[:chunk]).hexdigest() != sha.lower():
+                last_ok = False
+                last_problem = f"packet SHA1 mismatch at {len(received)}"
+                log.warning("%s, asking again ('r')", last_problem)
+                continue
+            received += data[:chunk]
+            n_packets += 1
+            last_ok = True
+
+        self.port.write(b"y")  # final handshake (official code)
+        end = b""
+        deadline = time.monotonic() + PACKET_END_TIMEOUT
+        while time.monotonic() < deadline and not end.endswith(PROMPT):
+            end += self.port.read(self.port.in_waiting or 1)
+        # The exact trailing bytes are not documented yet (§8.1): log them (no payload).
+        log.info("< after final 'y': %r (%d bytes%s)", end[:120], len(end),
+                 "" if end.endswith(PROMPT) else ", no prompt")
+        log.info("< %d bytes in %d packets (%d resent), SHA1 ok per packet (%.2f s)",
+                 size, n_packets, n_resent, time.monotonic() - t0)
+        return bytes(received)

@@ -68,6 +68,9 @@
 
     <section class="module" data-panel="measure" hidden>
       <h2>Measure</h2>
+      <!-- Android, simulate mode: make clear that nothing is measured -->
+      <p id="sim-banner" class="sim-banner android-only" hidden>SIMULATOR &ndash; not a real measurement.
+        The MIRA and its laser are not used; spectra are stored test data.</p>
       <!-- Android: the parameters fold into one line after a set (tap to change) -->
       <button id="p-summary" class="p-summary android-only" type="button"></button>
       <form id="params-form" autocomplete="off">
@@ -246,9 +249,11 @@
 <div id="confirm-start" class="modal" hidden>
   <div class="dialog" role="alertdialog" aria-labelledby="cs-title">
     <h3 id="cs-title" class="dialog-title"><span class="warn-badge">&#9888;</span> Start measurement?</h3>
-    <p><b>The laser will fire 3 times</b> (Class 3B), about <b id="cs-time">48 s</b> in total, at the same spot.</p>
+    <p id="cs-laser"><b>The laser will fire 3 times</b> (Class 3B), about <b id="cs-time">48 s</b> in total, at the same spot.</p>
+    <p id="cs-sim" class="sim-banner" hidden><b>Simulator: no laser fires.</b> The MIRA is not used; the set
+      contains stored test spectra (about 6 s).</p>
     <p id="cs-params"></p>
-    <p class="small muted">Keep the probe on the sample and do not look into the beam.</p>
+    <p id="cs-safety" class="small muted">Keep the probe on the sample and do not look into the beam.</p>
     <div class="dialog-acts">
       <button id="cs-cancel" class="btn" type="button">Cancel</button>
       <button id="cs-fire" class="btn btn-primary" type="button">Fire laser</button>

@@ -535,11 +535,13 @@ _init_lock = threading.Lock()
 
 
 def sim_backend(start_delay: float = 2.0, **sim_kwargs: Any) -> Any:
-    """The simulator as the phone sees the MIRA: like Bluetooth, no ``software on/off``."""
+    """The simulator as the phone sees the MIRA: like Bluetooth, no ``software on/off`` and
+    packet downloads (PROTOCOL §8.1)."""
     from .mira.simulator import SimBackend
 
     backend = SimBackend(start_delay=start_delay, bluetooth_mode=True, **sim_kwargs)
     backend.pc_control = False  # type: ignore[attr-defined]
+    backend.packet_download = True  # type: ignore[attr-defined]
     return backend
 
 

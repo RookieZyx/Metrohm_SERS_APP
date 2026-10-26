@@ -66,6 +66,7 @@ def run_set(
     cancel: threading.Event | None = None,
     on_event: EventCallback | None = None,
     n_scans: int = N_SCANS,
+    scan_extra_s: float = 0.0,
 ) -> SetResult:
     """Configure the device once, then acquire ``n_scans`` spectra at the same spot.
 
@@ -82,7 +83,7 @@ def run_set(
     t0 = time.monotonic()
 
     def remaining(done: int) -> float:
-        per_scan = (time.monotonic() - t0) / done if done else params.scan_estimate_s()
+        per_scan = (time.monotonic() - t0) / done if done else params.scan_estimate_s(scan_extra_s)
         return per_scan * (n_scans - done)
 
     try:

@@ -132,6 +132,12 @@
   // ---------------------------------------------------------------- start confirmation
 
   window.sersConfirmStart = (name, p) => new Promise((resolve) => {
+    const sim = app.simulated;
+    $("cs-title").lastChild.textContent = sim ? " Start simulated set?" : " Start measurement?";
+    $("cs-laser").hidden = sim;
+    $("cs-safety").hidden = sim;
+    $("cs-sim").hidden = !sim;
+    $("cs-fire").textContent = sim ? "Run simulation" : "Fire laser";
     $("cs-time").textContent = fmtSeconds(estimateSet(p));
     $("cs-params").replaceChildren(
       `Laser power ${p.laser_power} · ${p.int_time} s · ${p.averages} average${p.averages === 1 ? "" : "s"}` +
@@ -210,6 +216,8 @@
     const folded = app.state === "measuring" || (!!c && !phone.expanded);
     body.classList.toggle("params-folded", folded);
     body.dataset.state = app.state;
+    body.classList.toggle("simulated", !!app.simulated);
+    $("sim-banner").hidden = !app.simulated;
     $("p-summary").textContent = paramsLine();
     $("p-summary").append(el("span", { className: "edit", textContent: app.state === "measuring" ? "" : "✎" }));
     if (body.classList.toggle("no-set", !app.view) === false && phone.hadNoSet) resizePlot();
@@ -225,6 +233,7 @@
     if (p.laser_power != null) sub.push(`laser ${p.laser_power} · ${p.int_time} s · ${p.averages} avg · raster ${p.raster ? "on" : "off"}`);
     if (v) sub.push(`${v.reps.length}/${N_SCANS} scans`);
     if (v && v.status && !["complete", "running"].includes(v.status)) sub.push(v.status);
+    if (v && v.meta && v.meta.device && v.meta.device.simulated) sub.unshift("SIMULATOR (not real data)");
     if (v && v.folder) sub.push(v.folder);
     $("set-sub").textContent = sub.join(" · ");
     $("seg-raw").classList.toggle("on", !peaks.baselineOn);

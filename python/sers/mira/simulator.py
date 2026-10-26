@@ -41,6 +41,9 @@ class FakeMiraSerial:
         broken_id: if True, ``id`` returns garbage (initialization failure).
         bluetooth_mode: the MIRA is in Bluetooth Mode: ``start`` works without
             ``software on`` (PROTOCOL §8, A3). Over USB it replies ``SYNTAX?``.
+        packet_bad_sha: ``{packet index: n}`` — send that packet of a ``downloadpacket``
+            with a wrong SHA1 the first ``n`` times (fault injection, PROTOCOL §8.1).
+        packet_short: ``{packet index: n}`` — send that packet 10 bytes short ``n`` times.
     """
 
     def __init__(
@@ -52,6 +55,8 @@ class FakeMiraSerial:
         corrupt_sha1: bool = False,
         broken_id: bool = False,
         bluetooth_mode: bool = False,
+        packet_bad_sha: dict[int, int] | None = None,
+        packet_short: dict[int, int] | None = None,
     ) -> None:
         self.start_delay = start_delay
         self.timeout = timeout
@@ -59,6 +64,8 @@ class FakeMiraSerial:
         self.corrupt_sha1 = corrupt_sha1
         self.broken_id = broken_id
         self.bluetooth_mode = bluetooth_mode
+        self.packet_bad_sha = dict(packet_bad_sha or {})
+        self.packet_short = dict(packet_short or {})
         self.is_open = True
         self.unplugged = False
 
@@ -88,6 +95,9 @@ class FakeMiraSerial:
         self._out = bytearray()  # bytes ready to be read
         self._pending: list[tuple[float, bytes]] = []  # (ready_at, data), time-ordered
         self._awaiting_y: bytes | None = None  # download body waiting for the handshake
+        self._packet: dict | None = None  # packet download in progress (PROTOCOL §8.1)
+        self.packet_handshakes: list[str] = []  # 'y' / 'r' / 'n' received in packet mode
+        self.packets_sent: list[int] = []  # packet index of every packet sent (incl. resends)
 
     # ------------------------------------------------------------ serial.Serial API
 
@@ -112,6 +122,9 @@ class FakeMiraSerial:
         with self._lock:
             for b in data:
                 byte = bytes([b])
+                if self._packet is not None:
+                    self._packet_byte(byte)
+                    continue
                 if self._awaiting_y is not None:
                     # Device waits for 'y' and ignores anything else (PROTOCOL.md §3).
                     if byte == b"y":
@@ -215,8 +228,48 @@ class FakeMiraSerial:
             self._start_download(payload)
         elif cmd == "sync configuration get":
             self._start_download(self._config_payload)
+        elif len(parts) == 3 and parts[0] == "downloadpacket" and parts[1].isdigit() \
+                and parts[2] == "lastspectrum":
+            payload = json.dumps([self.last_spectrum], separators=(",", ":")).encode("utf-8")
+            self._reply(str(len(payload)))
+            self._packet = {"payload": payload, "size": int(parts[1]), "pos": 0, "cur": None,
+                            "index": 0}
         else:
             self._reply("SYNTAX?")
+
+    # -- packet download (PROTOCOL §8.1) --------------------------------------------
+
+    def _packet_byte(self, byte: bytes) -> None:
+        """Host handshake in packet mode: 'y' next (or end), 'r' resend, 'n' abort."""
+        pk = self._packet
+        assert pk is not None
+        if byte not in (b"y", b"r", b"n"):
+            return  # ignored, like the 'y' wait of a sized download
+        self.packet_handshakes.append(byte.decode())
+        if byte == b"n":
+            self._packet = None
+            self._queue(PROMPT)
+            return
+        if byte == b"y" and pk["cur"] is not None:
+            pk["pos"] += pk["cur"]
+            pk["index"] += 1
+        if byte == b"y" and pk["pos"] >= len(pk["payload"]) and pk["cur"] is not None:
+            self._packet = None  # final 'y' after the last packet: the real MIRA sends nothing (§8.1)
+            return
+        data = pk["payload"][pk["pos"]:pk["pos"] + pk["size"]]
+        pk["cur"] = len(data)
+        self._send_packet(pk["index"], data)
+
+    def _send_packet(self, index: int, data: bytes) -> None:
+        self.packets_sent.append(index)
+        sha = hashlib.sha1(data).hexdigest()
+        if self.packet_bad_sha.get(index, 0) > 0:
+            self.packet_bad_sha[index] -= 1
+            sha = ("0" if sha[0] != "0" else "1") + sha[1:]
+        if self.packet_short.get(index, 0) > 0:
+            self.packet_short[index] -= 1
+            data = data[:-10]
+        self._queue(data + sha.encode("ascii") + b"\n")
 
     def _make_spectrum(self) -> dict:
         self.scan_number += 1

@@ -65,6 +65,8 @@ class DeviceWorker:
             self._library_letters = []
         self.screening: list[str] = list(self._library_letters)
         self.poll_s = poll_s
+        # Extra seconds per scan of this link for the estimates (Bluetooth packet download).
+        self.scan_extra_s = float(getattr(backend, "scan_extra_s", 0.0))
         self._device: MiraDevice | None = None
         self._jobs: queue.Queue[tuple] = queue.Queue()
         self._lock = threading.RLock()
@@ -105,7 +107,8 @@ class DeviceWorker:
                 "params": self.params.to_dict(),
                 "preset": self.preset_name,
                 "screening": self.screening,
-                "estimate_s": round(self.params.set_estimate_s(N_SCANS), 1),
+                "estimate_s": round(self.params.set_estimate_s(N_SCANS, self.scan_extra_s), 1),
+                "scan_extra_s": self.scan_extra_s,
                 "device": self.device_info,
                 "progress": self.progress,
                 "current": self.current,
@@ -121,7 +124,7 @@ class DeviceWorker:
                 raise Busy("Cannot change parameters during a measurement.")
             self.params = params
         self._emit({"type": "params", "params": params.to_dict(),
-                    "estimate_s": round(params.set_estimate_s(N_SCANS), 1)})
+                    "estimate_s": round(params.set_estimate_s(N_SCANS, self.scan_extra_s), 1)})
 
     def set_preset(self, name: str | None) -> None:
         """Choose the analyte preset used for the next sets (None = no peak analysis)."""
@@ -171,7 +174,7 @@ class DeviceWorker:
             self._set_state("measuring", f"Measuring '{name}'", emit=False)
             self.progress = {"index": 0, "n": N_SCANS, "started_at": time.time(),
                              "elapsed_s": 0.0,
-                             "remaining_s": self.params.set_estimate_s(N_SCANS),
+                             "remaining_s": self.params.set_estimate_s(N_SCANS, self.scan_extra_s),
                              "cancel_requested": False}
             self.current = {"name": name, "params": self.params.to_dict(), "x": None,
                             "reps": [], "mean": None, "sd": None, "status": "running",
@@ -314,7 +317,8 @@ class DeviceWorker:
 
         self._set_state("initializing", "Initializing ...")
         dev = MiraDevice(port=port, port_name=name, simulate=self.backend.simulated,
-                         pc_control=getattr(self.backend, "pc_control", True))
+                         pc_control=getattr(self.backend, "pc_control", True),
+                         packet_download=getattr(self.backend, "packet_download", False))
         try:
             dev.connect()  # id, sync configuration get, software on
         except Exception as exc:
@@ -341,7 +345,7 @@ class DeviceWorker:
                 screening: list[str]) -> None:
         assert self._device is not None
         result = run_set(self._device, params, name=name, cancel=self._cancel,
-                         on_event=self._on_measure_event)
+                         on_event=self._on_measure_event, scan_extra_s=self.scan_extra_s)
         self._finish(result, preset_name, screening)
 
     def _on_measure_event(self, e: dict) -> None:

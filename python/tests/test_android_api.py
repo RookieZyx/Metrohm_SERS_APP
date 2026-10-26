@@ -233,3 +233,13 @@ def test_module_init_subscribe_shutdown(tmp_path: Path) -> None:
             root.removeHandler(h)
             h.close()
     assert android_api._api is None
+
+
+def test_phone_simulator_has_no_extra_download_time(tmp_path: Path) -> None:
+    from api_client import Rig
+
+    rig = Rig(tmp_path)
+    try:
+        assert rig.client.get("/api/state").json()["scan_extra_s"] == 0.0
+    finally:
+        rig.close()

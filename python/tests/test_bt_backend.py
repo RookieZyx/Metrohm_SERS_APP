@@ -241,3 +241,33 @@ def test_link_lost_during_set_saves_scans_and_never_retries(make, tmp_path: Path
     assert h.t.sims[0].laser_fires <= 2  # the running scan is never repeated
     time.sleep(POLL * 6)
     assert sum(s.received.count("start") for s in h.t.sims) == h.t.sims[0].laser_fires
+
+
+def test_set_over_bluetooth_downloads_in_packets(make, tmp_path: Path) -> None:
+    """PROTOCOL §8.1: over Bluetooth spectra come with `downloadpacket`, never `downloadsha1`."""
+    h = make()
+    h.wait("idle")
+    assert h.backend.packet_download is True
+    h.worker.start("bt_set")
+    deadline = time.monotonic() + 10
+    while not (h.worker.current and h.worker.current["status"] != "running"):
+        assert time.monotonic() < deadline, "set did not finish"
+        time.sleep(0.02)
+    assert h.worker.current["status"] == "complete"
+    received = h.t.sim.received
+    assert received.count("downloadpacket 500 lastspectrum") == 3
+    assert "downloadsha1 lastspectrum" not in received
+    assert received.count("start") == 3 and "software on" not in received
+
+
+def test_estimate_includes_bluetooth_download_time(make) -> None:
+    """Over Bluetooth each scan also needs ~15.5 s for the packet download (§8.1)."""
+    from sers.mira.device import Params
+
+    h = make()
+    h.wait("idle")
+    snap = h.worker.snapshot()
+    assert snap["scan_extra_s"] == BluetoothBackend.scan_extra_s == 15.5
+    p = Params()
+    assert snap["estimate_s"] == round(p.set_estimate_s(3, 15.5), 1)
+    assert p.set_estimate_s(3, 15.5) - p.set_estimate_s(3) == pytest.approx(46.5)

@@ -11,6 +11,7 @@ import numpy as np
 
 from .protocol import (
     BAUD,
+    PACKET_SIZE,
     TIMEOUT_START,
     VID,
     MiraError,
@@ -19,6 +20,9 @@ from .protocol import (
     ProtocolError,
     SerialLike,
 )
+
+# Bluetooth spectrum download (PROTOCOL §8.1); whitelisted in protocol.py.
+PACKET_SPECTRUM_COMMAND = f"downloadpacket {PACKET_SIZE} lastspectrum"
 
 log = logging.getLogger("mira.device")
 
@@ -50,14 +54,17 @@ class Params:
             raise ValueError(f"raster must be true/false, got {self.raster!r}")
         return self
 
-    def scan_estimate_s(self) -> float:
-        """Estimated duration of one scan (start + download), in seconds."""
-        return (START_OVERHEAD_S + START_PER_INT_S * self.int_time
-                + START_PER_EXTRA_AVERAGE_S * (self.averages - 1))
+    def scan_estimate_s(self, extra_s: float = 0.0) -> float:
+        """Estimated duration of one scan (start + download), in seconds.
 
-    def set_estimate_s(self, n_scans: int = 3) -> float:
-        """Estimated set duration: ``n × (14.5 + 1.65 × int_time + 4.2 × (averages − 1))`` s."""
-        return n_scans * self.scan_estimate_s()
+        ``extra_s``: additional time per scan of the link (Bluetooth packet download, §8.1).
+        """
+        return (START_OVERHEAD_S + START_PER_INT_S * self.int_time
+                + START_PER_EXTRA_AVERAGE_S * (self.averages - 1) + extra_s)
+
+    def set_estimate_s(self, n_scans: int = 3, extra_s: float = 0.0) -> float:
+        """Estimated set duration: ``n × (14.5 + 1.65 × int_time + 4.2 × (averages − 1) + extra)`` s."""
+        return n_scans * self.scan_estimate_s(extra_s)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -116,6 +123,8 @@ class MiraDevice:
         port_name: name of ``port`` for display/logs (e.g. ``COM3``).
         pc_control: send ``software on`` after connecting (and ``software off`` on close).
             ``False`` over Bluetooth (PROTOCOL §8): neither command is ever sent.
+        packet_download: download spectra with ``downloadpacket 500 lastspectrum``
+            (Bluetooth, PROTOCOL §8.1) instead of ``downloadsha1 lastspectrum`` (USB).
     """
 
     def __init__(
@@ -125,6 +134,7 @@ class MiraDevice:
         port: SerialLike | None = None,
         port_name: str | None = None,
         pc_control: bool = True,
+        packet_download: bool = False,
     ) -> None:
         self.simulate = simulate
         self.start_delay = start_delay
@@ -132,6 +142,7 @@ class MiraDevice:
         self._proto: MiraProtocol | None = None
         self.port_name: str | None = port_name
         self.pc_control = pc_control
+        self.packet_download = packet_download
         self.serial_number: str | None = None
         self.firmware: str | None = None
         self.software_on = False
@@ -219,7 +230,10 @@ class MiraDevice:
         t1 = time.monotonic()
         if reply != "lastspectrum":
             raise MiraError(f"unexpected reply to start: {reply!r}")
-        payload = self.proto.sized_download("downloadsha1 lastspectrum")
+        if self.packet_download:  # Bluetooth: large sized downloads stall (PROTOCOL §8.1)
+            payload = self.proto.packet_download(PACKET_SPECTRUM_COMMAND)
+        else:
+            payload = self.proto.sized_download("downloadsha1 lastspectrum")
         t2 = time.monotonic()
         data, x, y = parse_spectrum_payload(payload)
         return Spectrum(raw=payload, data=data, x=x, y=y, start_s=t1 - t0, download_s=t2 - t1)

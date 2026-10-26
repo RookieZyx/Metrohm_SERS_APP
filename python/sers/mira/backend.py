@@ -6,6 +6,9 @@ A backend answers two questions for the device worker:
 
 Optional (Bluetooth, see ``bt_backend.py``):
   ``pc_control``      — False: never send ``software on`` / ``software off`` (default True).
+  ``packet_download`` — True: download spectra in 500-byte packets (Bluetooth, PROTOCOL
+                         §8.1) instead of ``downloadsha1`` (default False).
+  ``scan_extra_s``    — extra seconds per scan for the time estimates (default 0).
   ``link_alive()``    — is the link opened last still up? Used instead of ``find()`` to
                          notice a lost device, because a bonded Bluetooth device is always
                          "found". Must not send anything to the device.

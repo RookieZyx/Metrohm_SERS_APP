@@ -6,6 +6,7 @@ device worker and as a pyserial-like port (:class:`SerialLike`) for :class:`Mira
 
 Differences from USB:
   - ``pc_control = False``: ``software on`` / ``software off`` are never sent over Bluetooth.
+  - ``packet_download = True``: spectra come with ``downloadpacket 500 lastspectrum`` (§8.1).
   - a lost device is noticed with ``link_alive()`` (a bonded device is always "found").
   - "known but unreachable" (MIRA not in Bluetooth Mode, out of range) raises
     :class:`NotReachable` with the steps for the user; the worker keeps retrying.
@@ -121,6 +122,8 @@ class BluetoothBackend:
 
     simulated = False
     pc_control = False  # PROTOCOL §8: never `software on` / `software off` over Bluetooth
+    packet_download = True  # PROTOCOL §8.1: `downloadsha1` stalls after ~4.5 kB over Bluetooth
+    scan_extra_s = 15.5     # per scan: ~118 packets × ~130 ms + 0.3 s end wait (measured, §8.1)
 
     def __init__(self, transport: BtTransport) -> None:
         self.transport = transport

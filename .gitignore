@@ -8,3 +8,6 @@ __pycache__/
 *.pyc
 .DS_Store
 captures/
+
+# User's raw standard spectra (research data, 45 MB): local only; used by test_unmixing_validation.py
+/pesticides Raman raw data/

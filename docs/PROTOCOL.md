@@ -180,3 +180,45 @@ Verified with the "Serial Bluetooth Terminal" app (no USB cable attached):
   reopening the app reconnects without touching the MIRA. Bluetooth Mode survives reconnects.
 
 Not yet verified: behaviour when the phone sleeps or the link drops during `start` (milestone 6).
+
+### 8.1 Large downloads over Bluetooth MUST use packet mode (found 2026-10-26)
+**Symptom:** over Bluetooth, `downloadsha1 lastspectrum` + `y` stalls after a few KB
+(app: `MiraTimeout received 4547/58344 bytes after 30s`; the terminal also stopped mid-`Intensities`).
+`sync configuration get` (3617 bytes) still works because it is smaller than the stall point.
+
+**Cause / fix (from the official software):** `BluetoothNorthForkDeviceBridge.DownloadSpectrum` never uses
+`downloadsha1`; it sends **`downloadpacket <packet> lastspectrum`** with `ReceivePacketSize = 500`
+(`BaseNorthForkDeviceBridge.get_ReceivePacketSize`), handled by `PInvokeCommunications.StandardPacketData`:
+
+```
+host:   downloadpacket 500 lastspectrum\r
+device: \r\n<N>\r\n\r\n>                         N = total payload bytes (same parsing as before)
+received = 0, last_ok = True, retries = 0
+while received < N:
+    if last_ok:  host writes "y" (no CR); retries = 0
+    else:        host writes "r" (no CR) = resend the same packet; retries += 1
+                 if retries > 10: host writes "n" (abort) -> error
+    chunk  = min(500, N - received)
+    device sends exactly chunk + 41 bytes:  <chunk data><40-char hex SHA1 of THIS chunk><1 byte>
+    if got exactly chunk+41 bytes and sha1(data).hexdigest() == sha40 (case-insensitive):
+        append data; received += chunk; last_ok = True
+    elif wrong length:  last_ok = False; retries += 5      (official behaviour)
+    else (bad SHA1):    last_ok = False
+after the loop: received must equal N; host writes a final "y" (no CR).
+```
+- The payload is the **same JSON** as `downloadsha1 lastspectrum` (same `DeviceSpectrumParser.Parse` in the
+  official code) → parse it exactly as before.
+- After the final `y`, read and discard anything until the prompt `\r\n\r\n>` (short timeout, e.g. 2 s) or
+  clear the input buffer before the next command. *(Exact trailing bytes not yet observed — log them.)*
+- Per-packet read timeout: use ~10 s; overall the official code uses its long "XtrAcquire" timeout.
+- Add `downloadpacket 500 lastspectrum` to the **whitelist** (read-only, no laser). Keep `downloadsha1 lastspectrum` for USB.
+- **Verified 2026-10-26 22:55 (app, Android 16 phone, laser 3, 1 s, no sample):** 3 scans, each
+  `downloadpacket 500 lastspectrum` → 117–118 packets, **0 resent**, SHA1 ok per packet, about
+  15 s of transfer per spectrum (~130 ms per packet, stop-and-wait) + the 2 s end wait below.
+  **After the final `y` the device sent nothing** (0 bytes, no prompt within 2 s); the next `start`
+  worked normally. Payload parsed as before; screening on the Mac identical (rel. diff ≤ 1e-9).
+  A set (3 scans) took 98 s over Bluetooth vs ~48 s over USB.
+  → The app now waits only 0.3 s after the final `y` (was 2 s) and adds 15.5 s per scan to
+  the time estimate over Bluetooth (`BluetoothBackend.scan_extra_s`).
+- Unverified: whether `sync configuration get` also has a packet form over Bluetooth (`sync configuration get {0}`
+  exists in the firmware). It works unpacketed at 3617 bytes; if it ever grows past ~4 KB, revisit.
