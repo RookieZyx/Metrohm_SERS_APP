@@ -555,10 +555,32 @@ def handle(method: str, path: str, body_json: str | None = None) -> tuple[int, s
     return _api.handle(method, path, body_json)
 
 
-def subscribe(listener: Any) -> None:
-    """Register the Kotlin listener (a callable, or an object with ``onEvent(String)``)."""
+_subscriptions: dict[int, EventListener] = {}
+_next_token = 0
+
+
+def subscribe(listener: Any) -> int:
+    """Register the Kotlin listener (a callable, or an object with ``onEvent(String)``).
+
+    Returns a token for :func:`unsubscribe` (Java proxies are not reliably comparable).
+    """
+    global _next_token
     fn = getattr(listener, "onEvent", None) or listener
-    _require().subscribe(fn)
+    api = _require()
+    with _init_lock:
+        _next_token += 1
+        token = _next_token
+        _subscriptions[token] = fn
+    api.subscribe(fn)
+    return token
+
+
+def unsubscribe(token: int) -> None:
+    """Remove a listener registered with :func:`subscribe` (e.g. the page was reloaded)."""
+    with _init_lock:
+        fn = _subscriptions.pop(int(token), None)
+    if fn is not None and _api is not None:
+        _api.unsubscribe(fn)
 
 
 def shutdown(timeout: float = 130.0) -> None:
@@ -566,5 +588,6 @@ def shutdown(timeout: float = 130.0) -> None:
     global _api
     with _init_lock:
         api, _api = _api, None
+        _subscriptions.clear()
     if api is not None:
         api.worker.shutdown(timeout)

@@ -12,8 +12,15 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = 1
-        versionName = "0.0.1-m0"
+        versionName = "0.0.2-m2"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    buildFeatures { buildConfig = true }
+
+    // web/ is the single copy of the UI: copied into the APK as assets/web/.
+    sourceSets {
+        getByName("main") { assets.directories.add(layout.buildDirectory.dir("generated/webAssets").get().asFile.path) }
     }
 
     compileOptions {
@@ -35,6 +42,13 @@ chaquopy {
         getByName("main") { srcDir("../python") }
     }
 }
+
+val copyWebAssets by tasks.registering(Sync::class) {
+    from(rootDir.resolve("web"))
+    into(layout.buildDirectory.dir("generated/webAssets/web"))
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }
+    .configureEach { dependsOn(copyWebAssets) }
 
 dependencies {
     implementation("androidx.webkit:webkit:1.18.0")

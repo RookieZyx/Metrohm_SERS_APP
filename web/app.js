@@ -65,7 +65,30 @@ function toast(msg, ms = 4000) {
   toast.t = setTimeout(() => { el.hidden = true; }, ms);
 }
 
-async function api(method, url, body) {
+// On Android the page talks to the Python core through window.SersBridge (Kotlin) instead of
+// HTTP: request(id, method, path, body) -> window.__sersResolve(id, status, json).
+const bridge = window.SersBridge || null;
+const pending = new Map();
+let nextRequestId = 0;
+
+window.__sersResolve = (id, status, text) => {
+  const p = pending.get(id);
+  if (!p) return;
+  pending.delete(id);
+  let data = null;
+  try { data = JSON.parse(text); } catch (_) { /* empty body */ }
+  p.resolve({ ok: status >= 200 && status < 300, status, statusText: "", data });
+};
+
+function bridgeRequest(method, url, body) {
+  return new Promise((resolve) => {
+    const id = ++nextRequestId;
+    pending.set(id, { resolve });
+    bridge.request(id, method, url, body ? JSON.stringify(body) : "");
+  });
+}
+
+async function httpRequest(method, url, body) {
   const headers = method === "GET" ? {} : { "X-SERS-Control": "1" };
   if (body) headers["Content-Type"] = "application/json";
   const res = await fetch(url, {
@@ -75,6 +98,12 @@ async function api(method, url, body) {
   });
   let data = null;
   try { data = await res.json(); } catch (_) { /* empty body */ }
+  return { ok: res.ok, status: res.status, statusText: res.statusText, data };
+}
+
+async function api(method, url, body) {
+  const res = await (bridge ? bridgeRequest : httpRequest)(method, url, body);
+  const data = res.data;
   if (!res.ok) {
     let detail = data && data.detail;
     if (Array.isArray(detail)) detail = detail.map((d) => d.msg).join("; ");
@@ -587,6 +616,12 @@ function handleMessage(msg) {
 }
 
 function connectWs() {
+  if (bridge) {
+    // Worker events arrive as window.__sersEvent(json); the first one is a snapshot.
+    window.__sersEvent = (text) => handleMessage(JSON.parse(text));
+    bridge.subscribe();
+    return;
+  }
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws.onmessage = (ev) => handleMessage(JSON.parse(ev.data));
   ws.onclose = () => {

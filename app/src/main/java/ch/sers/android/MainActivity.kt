@@ -1,87 +1,115 @@
 package ch.sers.android
 
-import android.Manifest
 import android.app.Activity
-import android.content.pm.PackageManager
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
-import android.webkit.JavascriptInterface
+import android.view.Gravity
+import android.view.WindowInsets
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
 import androidx.webkit.WebViewAssetLoader
-import com.chaquo.python.Python
-import org.json.JSONObject
-import java.util.concurrent.Executors
+import kotlin.system.exitProcess
 
 /**
- * Milestone 0 feasibility spike: WebView (via WebViewAssetLoader) + Chaquopy + RFCOMM `id`.
- * Python and Bluetooth always run on a background thread, never on the UI thread.
+ * The SERS page (`web/`, packaged as assets) in a WebView, talking to the Python core
+ * through [SersBridge]. Debug builds have a ⚙ button to switch simulate mode.
  */
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
-    private val worker = Executors.newSingleThreadExecutor()
+    private lateinit var bridge: SersBridge
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SersRuntime.init(this, simulate = simulatePref())
+
+        val assets = WebViewAssetLoader.AssetsPathHandler(this)
         val loader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/assets/", assets)
+            // The page references /static/... as on the PC: serve those from assets/web/.
+            .addPathHandler("/static/") { path -> assets.handle("web/$path") }
             .build()
         web = WebView(this)
         web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true // the page keeps small UI choices in localStorage
+        web.webChromeClient = WebChromeClient() // confirm() / alert()
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
                 view: WebView, request: WebResourceRequest,
             ): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
         }
-        web.addJavascriptInterface(SpikeBridge(), "SpikeBridge")
-        setContentView(web)
-        web.loadUrl("https://appassets.androidplatform.net/assets/spike/m0.html")
+        bridge = SersBridge(web)
+        web.addJavascriptInterface(bridge, "SersBridge")
+
+        val root = FrameLayout(this)
+        // Android 15+ draws edge-to-edge: keep the page clear of the status and navigation bars.
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsets.CONSUMED
+        }
+        root.addView(web)
+        if (BuildConfig.DEBUG) root.addView(debugButton(), FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.START,
+        ))
+        setContentView(root)
+        web.loadUrl(PAGE_URL)
     }
 
     override fun onDestroy() {
-        worker.shutdownNow()
+        bridge.close()
+        web.destroy()
         super.onDestroy()
     }
 
-    /** Sends a result back to the page as `window.spikeResult(kind, json)` on the UI thread. */
-    private fun reply(kind: String, json: String) {
-        val js = "window.spikeResult(${JSONObject.quote(kind)}, ${JSONObject.quote(json)})"
-        runOnUiThread { web.evaluateJavascript(js, null) }
+    private fun simulatePref(): Boolean =
+        BuildConfig.DEBUG && getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_SIMULATE, true)
+
+    // ------------------------------------------------------------------ debug menu
+
+    private fun debugButton() = Button(this).apply {
+        text = "⚙"
+        alpha = 0.6f
+        setBackgroundColor(Color.TRANSPARENT)
+        setOnClickListener { showDebugMenu() }
     }
 
-    private inner class SpikeBridge {
-        /** Runs `m0_spike.run_json()` (sers.unmixing on the fixtures) in Python. */
-        @JavascriptInterface
-        fun runUnmixing() {
-            worker.execute {
-                val out = try {
-                    Python.getInstance().getModule("m0_spike").callAttr("run_json").toString()
-                } catch (e: Throwable) {
-                    JSONObject().put("error", e.toString()).toString()
-                }
-                reply("unmixing", out)
-            }
-        }
+    private fun showDebugMenu() {
+        val on = SersRuntime.simulate
+        AlertDialog.Builder(this)
+            .setTitle("Debug")
+            .setMessage(
+                "Simulate mode is ${if (on) "ON (SimBackend)" else "OFF (Bluetooth)"}.\n\n" +
+                    "Switching cancels any running set and restarts the app."
+            )
+            .setPositiveButton(if (on) "Use Bluetooth" else "Use simulator") { _, _ -> switchMode(!on) }
+            .setNegativeButton("Close", null)
+            .show()
+    }
 
-        /** Connects to the bonded "Mira DS" device and sends only `id`. Run by the user. */
-        @JavascriptInterface
-        fun bluetoothId() {
-            if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                runOnUiThread {
-                    requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQ_BT)
-                }
-                reply("bt", "BLUETOOTH_CONNECT not granted yet - allow it, then tap again.")
-                return
+    private fun switchMode(simulate: Boolean) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_SIMULATE, simulate).commit()
+        SersRuntime.pool.execute {
+            SersRuntime.shutdown(10.0)
+            runOnUiThread {
+                // Python's worker is per process: restart the process to apply the mode.
+                startActivity(Intent.makeRestartActivityTask(componentName))
+                exitProcess(0)
             }
-            worker.execute { reply("bt", BtIdSpike.run(this@MainActivity) { reply("bt", it) }) }
         }
     }
 
     private companion object {
-        const val REQ_BT = 1
+        const val PAGE_URL = "https://appassets.androidplatform.net/assets/web/index.html"
+        const val PREFS = "sers"
+        const val KEY_SIMULATE = "simulate"
     }
 }

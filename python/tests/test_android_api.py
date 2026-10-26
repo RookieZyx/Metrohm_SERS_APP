@@ -216,8 +216,13 @@ def test_module_init_subscribe_shutdown(tmp_path: Path) -> None:
             def onEvent(self, text: str) -> None:
                 got.append(text)
 
-        android_api.subscribe(KotlinListener())
+        token = android_api.subscribe(KotlinListener())
         assert '"type": "snapshot"' in got[0]
+        android_api.unsubscribe(token)
+        android_api.unsubscribe(token)  # twice is harmless (page reloaded twice)
+        n = len(got)
+        android_api._require().hub.publish({"type": "probe"})
+        assert len(got) == n  # no events after unsubscribe
         status, _ = android_api.handle("GET", "/api/history")
         assert status == 200
         assert (tmp_path / "SERS_App" / "logs").is_dir()
