@@ -1,12 +1,16 @@
 package ch.sers.android
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -14,21 +18,31 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.Toast
+import android.window.OnBackInvokedDispatcher
 import androidx.webkit.WebViewAssetLoader
 import kotlin.system.exitProcess
 
 /**
  * The SERS page (`web/`, packaged as assets) in a WebView, talking to the Python core
  * through [SersBridge]. Debug builds have a ⚙ button to switch simulate mode.
+ *
+ * Closing the app (back) shuts the core down and closes the Bluetooth link, after asking
+ * if a set is running. The screen stays on while the MIRA is connected.
  */
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
     private lateinit var bridge: SersBridge
+    private val stateListener: (String) -> Unit = { state -> runOnUiThread { keepScreenOn(state) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        SersRuntime.init(this, simulate = simulatePref())
+        val simulate = simulatePref()
+        SersRuntime.init(this, simulate)
+        if (!simulate && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQ_BT)
+        }
 
         val assets = WebViewAssetLoader.AssetsPathHandler(this)
         val loader = WebViewAssetLoader.Builder()
@@ -45,7 +59,7 @@ class MainActivity : Activity() {
                 view: WebView, request: WebResourceRequest,
             ): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
         }
-        bridge = SersBridge(web)
+        bridge = SersBridge(web, this)
         web.addJavascriptInterface(bridge, "SersBridge")
 
         val root = FrameLayout(this)
@@ -61,17 +75,85 @@ class MainActivity : Activity() {
             Gravity.BOTTOM or Gravity.START,
         ))
         setContentView(root)
+
+        SersRuntime.onDeviceState = stateListener
+        keepScreenOn(SersRuntime.deviceState)
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT
+            ) { onBack() }
+        }
         web.loadUrl(PAGE_URL)
     }
 
+    @Deprecated("Android < 13 only; newer versions use the OnBackInvokedCallback")
+    @SuppressLint("GestureBackNavigation")
+    override fun onBackPressed() = onBack()
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        if (code == REQ_BT && results.firstOrNull() == PERMISSION_GRANTED) SersRuntime.detectAgain()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && SersRuntime.deviceState == "measuring") {
+            Toast.makeText(
+                this, "A set is running - keep the SERS app open until it finishes.", Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
     override fun onDestroy() {
+        if (SersRuntime.onDeviceState === stateListener) SersRuntime.onDeviceState = null
         bridge.close()
         web.destroy()
+        // Closed by the user (not a configuration change): free the MIRA.
+        if (isFinishing) SersRuntime.shutdown(SHUTDOWN_TIMEOUT_S)
         super.onDestroy()
+    }
+
+    /** Back = close the app; ask first while a set is running. */
+    private fun onBack() {
+        if (SersRuntime.deviceState != "measuring") { finish(); return }
+        AlertDialog.Builder(this)
+            .setTitle("Measurement running")
+            .setMessage("Cancel the set and close the app?")
+            .setPositiveButton("Cancel set and close") { _, _ -> finish() }
+            .setNegativeButton("Keep measuring", null)
+            .show()
+    }
+
+    /** FLAG_KEEP_SCREEN_ON while connected: Android may drop Bluetooth when the phone sleeps. */
+    private fun keepScreenOn(state: String) {
+        if (state in CONNECTED_STATES) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     private fun simulatePref(): Boolean =
         BuildConfig.DEBUG && getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_SIMULATE, true)
+
+    // ------------------------------------------------------------------ choosing the MIRA
+
+    /** Native list of the bonded MIRAs; the choice is remembered and the worker re-detects. */
+    fun chooseMira() {
+        val transport = SersRuntime.transport ?: return
+        val miras = transport.bondedMiras()
+        if (miras.isEmpty()) {
+            Toast.makeText(this, "No paired MIRA (or Bluetooth off / permission missing).", Toast.LENGTH_LONG).show()
+            return
+        }
+        val names = miras.map { "${it.name} (${it.address})" }.toTypedArray()
+        val checked = miras.indexOfFirst { it.address == transport.chosenAddress() }
+        AlertDialog.Builder(this)
+            .setTitle("Choose MIRA")
+            .setSingleChoiceItems(names, checked) { dialog, which ->
+                transport.choose(miras[which].address)
+                dialog.dismiss()
+                SersRuntime.detectAgain()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
 
     // ------------------------------------------------------------------ debug menu
 
@@ -97,8 +179,7 @@ class MainActivity : Activity() {
 
     private fun switchMode(simulate: Boolean) {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_SIMULATE, simulate).commit()
-        SersRuntime.pool.execute {
-            SersRuntime.shutdown(10.0)
+        SersRuntime.shutdown(SHUTDOWN_TIMEOUT_S) {
             runOnUiThread {
                 // Python's worker is per process: restart the process to apply the mode.
                 startActivity(Intent.makeRestartActivityTask(componentName))
@@ -111,5 +192,9 @@ class MainActivity : Activity() {
         const val PAGE_URL = "https://appassets.androidplatform.net/assets/web/index.html"
         const val PREFS = "sers"
         const val KEY_SIMULATE = "simulate"
+        const val REQ_BT = 1
+        const val PERMISSION_GRANTED = android.content.pm.PackageManager.PERMISSION_GRANTED
+        const val SHUTDOWN_TIMEOUT_S = 10.0
+        val CONNECTED_STATES = setOf("idle", "measuring", "initializing")
     }
 }

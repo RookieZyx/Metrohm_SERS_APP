@@ -167,5 +167,16 @@ Verified with the "Serial Bluetooth Terminal" app (no USB cable attached):
   `software on`, which matches A3.
 - Everything else (whitelist §4.1, sized download, SHA1, timeouts) is identical to USB.
 
-Not yet verified (check during the Android hardware milestones): what the MIRA shows after the phone
-closes the socket; whether Bluetooth Mode survives a reconnect; behaviour when the phone sleeps during `start`.
+**Android app, milestone 3 (2026-10-26, Android 16 phone, no laser):**
+- Connect: socket ~1 s, `id` reply ~0.5-0.8 s, `sync configuration get` (3617 bytes) ~0.6 s.
+- MIRA **[Disconnect Bluetooth]** while idle: the app notices within one poll (~5 s), shows
+  "MIRA disconnected", and reconnects by itself once Bluetooth Mode is enabled again.
+- Right after Bluetooth Mode is re-enabled, the socket may connect while the MIRA is not ready:
+  it answered `id` with `AT\r` and no prompt (15 s timeout) twice; the 3rd attempt (~40 s after the
+  first socket) worked. Harmless (the worker retries), only slow.
+- Phone Bluetooth off → "Bluetooth is off" within ~5 s; on again → reconnects (~6 s).
+- Walking away: the link held (no drop logged) in the test - range was larger than the nominal 10 m.
+- App closed (socket closed, no `software off`): the MIRA keeps showing **"Bluetooth Mode"**;
+  reopening the app reconnects without touching the MIRA. Bluetooth Mode survives reconnects.
+
+Not yet verified: behaviour when the phone sleeps or the link drops during `start` (milestone 6).

@@ -13,7 +13,7 @@ import org.json.JSONObject
  * JavaScript calls arrive on a WebView binder thread; Python runs on [SersRuntime.pool];
  * results go back to the page on the UI thread.
  */
-class SersBridge(private val web: WebView) {
+class SersBridge(private val web: WebView, private val activity: MainActivity) {
     @Volatile private var token: Int? = null
     @Volatile private var closed = false
 
@@ -42,6 +42,16 @@ class SersBridge(private val web: WebView) {
 
     @JavascriptInterface
     fun isSimulated(): Boolean = SersRuntime.simulate
+
+    /** True when the core talks to a real MIRA over Bluetooth (not the simulator). */
+    @JavascriptInterface
+    fun isBluetooth(): Boolean = SersRuntime.transport != null && !SersRuntime.simulate
+
+    /** Open the native "Choose MIRA" list (Device tab). */
+    @JavascriptInterface
+    fun chooseMira() {
+        activity.runOnUiThread { activity.chooseMira() }
+    }
 
     /** The Activity is going away: stop sending events to its WebView. */
     fun close() {

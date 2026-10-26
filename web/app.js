@@ -20,6 +20,17 @@ const DEVICE_VIEW = {
   error:        { title: "Error", hints: ["Click Detect again to retry."] },
   offline:      { title: "App not reachable", hints: ["Retrying ..."] },
 };
+
+// Android with a real MIRA: Bluetooth instead of USB (PROTOCOL.md §8). The worker's message
+// (Bluetooth off, not paired, Bluetooth Mode steps, ...) is shown as the first hint.
+const BT_DEVICE_VIEW = {
+  no_device:    { title: "MIRA not connected",
+                  hints: ["Trying again automatically every 5 s."] },
+  disconnected: { title: "MIRA disconnected",
+                  hints: ["Reconnecting automatically every 5 s."] },
+  error:        { title: "Error", hints: ["Tap Detect again to retry."] },
+};
+const isBluetooth = () => !!(window.SersBridge && window.SersBridge.isBluetooth && window.SersBridge.isBluetooth());
 const DETECT_AGAIN_STATES = ["no_device", "busy", "disconnected", "error"];
 const $ = (id) => document.getElementById(id);
 
@@ -204,16 +215,19 @@ function renderStatus() {
   pill.textContent = app.state.replace("_", " ");
   $("status-msg").textContent = app.message;
 
-  const view = DEVICE_VIEW[app.state] || { title: app.state, hints: [] };
+  const bt = isBluetooth();
+  const view = (bt && BT_DEVICE_VIEW[app.state]) || DEVICE_VIEW[app.state] || { title: app.state, hints: [] };
   $("device-title").textContent = view.title;
   const hints = [...view.hints];
-  if (["error", "disconnected"].includes(app.state) && app.message && app.message !== view.title) {
+  const showMessage = bt ? ["no_device", "error", "disconnected"] : ["error", "disconnected"];
+  if (showMessage.includes(app.state) && app.message && app.message !== view.title) {
     hints.unshift(app.message);
   }
   $("device-hints").replaceChildren(...hints.map((h) => {
     const li = document.createElement("li"); li.textContent = h; return li;
   }));
   $("btn-detect").hidden = !DETECT_AGAIN_STATES.includes(app.state);
+  $("btn-choose-mira").hidden = !bt || app.state === "measuring";
   $("sim-tools").hidden = !app.simulated;
 
   // Controls work only when the device is ready (CLAUDE.md v1.1).
@@ -700,6 +714,7 @@ function init() {
   $("btn-start").addEventListener("click", onStart);
   $("btn-cancel").addEventListener("click", onCancel);
   $("btn-detect").addEventListener("click", onDetect);
+  $("btn-choose-mira").addEventListener("click", () => window.SersBridge.chooseMira());
   $("sim-tools").addEventListener("click", onSim);
   $("btn-refresh").addEventListener("click", loadHistory);
   $("rename-form").addEventListener("submit", onRename);
