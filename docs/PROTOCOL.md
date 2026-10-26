@@ -145,7 +145,7 @@ Values live in `Description` (strings) or `Version` (numbers as strings), e.g.
 |---|---|
 | Transport | **Classic Bluetooth SPP** (RFCOMM), *not* BLE. iPhones cannot use it; Android can. |
 | SPP UUID | `00001101-0000-1000-8000-00805F9B34FB` (standard Serial Port Profile) |
-| Device name | `Mira DS 192600200802531` (model + serial) |
+| Device name | `MIRA DS 192600200802531` (model + serial) as bonded on the Android 16 phone — all caps; match case-insensitively on the prefix `Mira DS` |
 | Pairing PIN | **1234** on this unit (the manual's default 9999 did not apply) |
 | Enabling | Bluetooth is **off by default**. On the MIRA, logged in: menu → **System Settings → Transfer Data → [Enable Bluetooth]** → screen shows **"Bluetooth Mode"**. Must be repeated per session (to be confirmed). |
 | Range / power | ≤ 10 m. Android may drop Bluetooth when the phone sleeps → keep the screen on while connected. |
